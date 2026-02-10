@@ -24,9 +24,15 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
 
     valid_profiles = set(inspector_data.keys())
     
-    for _, row in schedule_df.iterrows():
+    for idx_val, row in schedule_df.iterrows():
+        w_name = "Unknown" 
         try:
-            w_name = str(row['Well'])
+            # Handle Well name from Index or Column
+            if 'Well' in row:
+                w_name = str(row['Well'])
+            else:
+                w_name = str(idx_val)
+                
             profile_name = str(row['Profile']) # Changed from File to Profile
             
             if profile_name in valid_profiles:
