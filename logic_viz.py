@@ -1,9 +1,11 @@
+# pyre-ignore-all-errors
 import plotly.graph_objects as go # type: ignore
 import networkx as nx # type: ignore
 import pandas as pd # type: ignore
 import numpy as np # type: ignore
+from typing import Any, Dict, List
 
-def plot_network_sankey(network_config, active_wells, well_data):
+def plot_network_sankey(network_config: Any, active_wells: Any, well_data: Any):
     """
     Generates a Sankey diagram that VISUALIZES CAPACITY LOSS.
     - If a node is over-capacity, the excess width is diverted to a "Constraint Loss" node.
@@ -27,9 +29,9 @@ def plot_network_sankey(network_config, active_wells, well_data):
                 G.add_edge(w, n['id'])
 
     # 2. Calculate Flows, Constraints, and Losses
-    node_flow = {n: 0.0 for n in G.nodes}      # The flow PASSING THROUGH the node (constrained)
-    node_loss = {n: 0.0 for n in G.nodes}      # The flow LOST at the node due to constraints
-    node_wc = {n: 0.0 for n in G.nodes}        # Water cut
+    node_flow: Dict[str, float] = {n: 0.0 for n in G.nodes}      # The flow PASSING THROUGH the node (constrained)
+    node_loss: Dict[str, float] = {n: 0.0 for n in G.nodes}      # The flow LOST at the node due to constraints
+    node_wc: Dict[str, float] = {n: 0.0 for n in G.nodes}        # Water cut
     
     # Pass 1: Wells (Source Potential)
     for n in G.nodes:

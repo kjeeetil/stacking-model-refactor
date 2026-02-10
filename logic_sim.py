@@ -1,15 +1,12 @@
+# pyre-ignore-all-errors
 import pandas as pd # type: ignore
 import numpy as np # type: ignore
 import scipy.optimize as opt # type: ignore
+from typing import Any, Dict, List, Set
 
-def run_simulation_network(well_data, schedule_df, network_config, duration_years=20, availability=1.0):
+def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_config: List[Any], duration_years: float=20, availability: float=1.0):
     """
     Runs simulation using LINEAR PROGRAMMING (LP) with GAS CONSTRAINTS.
-    
-    Updates:
-    1. Reads 'Gas_Rate' from well_data.
-    2. Adds Gas Limits to the LP constraints matrix.
-    3. Tracks Actual_Gas and Deferred_Gas.
     """
     # 1. SETUP
     total_steps = int(duration_years * 12)
@@ -18,7 +15,7 @@ def run_simulation_network(well_data, schedule_df, network_config, duration_year
                 'Actual_Oil', 'Actual_Wat', 'Actual_Liq', 'Actual_Gas',
                 'Deferred_Oil', 'Deferred_Gas']
     
-    results = {} 
+    results: Dict[str, Dict[str, Any]] = {} 
     all_wells = [str(w) for w in schedule_df.index]
     
     for w in all_wells:
@@ -88,8 +85,8 @@ def run_simulation_network(well_data, schedule_df, network_config, duration_year
             }
 
     # 4. INIT STATE
-    current_cum_oil = {w: 0.0 for w in all_wells}
-    last_choke = {w: 0.0 for w in all_wells} 
+    current_cum_oil: Dict[str, float] = {w: 0.0 for w in all_wells}
+    last_choke: Dict[str, float] = {w: 0.0 for w in all_wells} 
     
     # --- TIME LOOP ---
     days_per_step = 30.44
@@ -98,8 +95,8 @@ def run_simulation_network(well_data, schedule_df, network_config, duration_year
     for t in range(total_steps):
         
         # A. CALCULATE POTENTIALS
-        active_wells_ids = []
-        active_pots = []      
+        active_wells_ids: List[str] = []
+        active_pots: List[Dict[str, float]] = []      
         step_pot_o = 0.0
         
         for w in all_wells:

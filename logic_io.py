@@ -1,5 +1,6 @@
 import pandas as pd # type: ignore
 import io
+import os
 import numpy as np # type: ignore
 import re
 from typing import Any, Dict
@@ -181,8 +182,10 @@ def load_config_file(uploaded_file):
         if 'profile_config' in sheet_map:
             try:
                 prof_df = xl.parse(sheet_map['profile_config'])
-                # Expected columns: Profile, Date, Oil, Water, Gas, Liquid_Unit, Gas_Unit, Skip
+                # Expected columns: Profile, Date, Oil, Water, Gas, Liquid_Unit, Gas_Unit, Skip, Source_File
                 pmap = {}
+                loaded_data = {} # New: Store loaded dataframes
+                
                 for _, row in prof_df.iterrows():
                     pname = str(row.get('Profile', '')).strip()
                     if pname and pname.lower() != 'nan':
@@ -193,9 +196,42 @@ def load_config_file(uploaded_file):
                             'Gas': row.get('Gas') if pd.notna(row.get('Gas')) else None,
                             'Liquid_Unit': row.get('Liquid_Unit', 'stb/d') if pd.notna(row.get('Liquid_Unit')) else 'stb/d',
                             'Gas_Unit': row.get('Gas_Unit', 'mcf/d') if pd.notna(row.get('Gas_Unit')) else 'mcf/d',
-                            'Skip': int(row.get('Skip', 0)) if pd.notna(row.get('Skip')) else 0
+                            'Skip': int(row.get('Skip', 0)) if pd.notna(row.get('Skip')) else 0,
+                            'Source_File': str(row.get('Source_File', '')).strip() if pd.notna(row.get('Source_File')) else None
                         }
+                        
+                        # Attempt to load external file if specified
+                        src_file = pmap[pname]['Source_File']
+                        if src_file and isinstance(src_file, str):
+                            try:
+                                if os.path.exists(src_file):
+                                    fpath = src_file
+                                    sheet_name = 0 # Default to first sheet
+                                    
+                                    if '|' in fpath:
+                                        parts = fpath.split('|')
+                                        fpath = parts[0].strip()
+                                        if len(parts) > 1:
+                                            sheet_name = parts[1].strip()
+                                        
+                                    if os.path.exists(fpath):
+                                        loaded_df = pd.read_excel(fpath, sheet_name=sheet_name)
+                                        # Normalize columns
+                                        loaded_df.columns = loaded_df.columns.astype(str).str.strip()
+                                        loaded_data[pname] = loaded_df
+                                    else:
+                                        print(f"File not found: {fpath}")
+
+                                else:
+                                    # Fallback: Check if it's just a filename in the same dir? 
+                                    # For now, strict path.
+                                    pass
+                            except Exception as e:
+                                print(f"Error loading external file {src_file}: {e}")
+
                 if pmap: data['inspector_column_map'] = pmap
+                if loaded_data: data['inspector_loaded_data'] = loaded_data
+                
             except Exception as e: print(f"Profile config parse error: {e}")
             
         return data, None
@@ -239,6 +275,8 @@ def generate_config_file(session_state):
             for pname, cfg in session_state['inspector_column_map'].items():
                 r = cfg.copy()
                 r['Profile'] = pname
+                # Ensure Source_File is serialized if present
+                if 'Source_File' not in r: r['Source_File'] = None
                 p_rows.append(r)
             pd.DataFrame(p_rows).to_excel(writer, sheet_name='Profile_Config', index=False)
     return output.getvalue()

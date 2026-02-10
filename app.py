@@ -4,12 +4,12 @@ import os
 import time
 import warnings
 
-import logic_sim
-import logic_io
-import view_topology
-import view_simulation
-import view_scenarios
-import view_inspector
+import logic_sim # type: ignore
+import logic_io # type: ignore
+import view_topology # type: ignore
+import view_simulation # type: ignore
+import view_scenarios # type: ignore
+import view_inspector # type: ignore
 
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
