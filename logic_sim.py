@@ -1,6 +1,6 @@
-import pandas as pd
-import numpy as np
-import scipy.optimize as opt
+import pandas as pd # type: ignore
+import numpy as np # type: ignore
+import scipy.optimize as opt # type: ignore
 
 def run_simulation_network(well_data, schedule_df, network_config, duration_years=20, availability=1.0):
     """

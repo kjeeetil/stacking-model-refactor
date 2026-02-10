@@ -1,7 +1,7 @@
-import plotly.graph_objects as go
-import networkx as nx
-import pandas as pd
-import numpy as np
+import plotly.graph_objects as go # type: ignore
+import networkx as nx # type: ignore
+import pandas as pd # type: ignore
+import numpy as np # type: ignore
 
 def plot_network_sankey(network_config, active_wells, well_data):
     """

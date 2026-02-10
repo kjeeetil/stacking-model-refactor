@@ -1,6 +1,6 @@
-import pandas as pd
+import pandas as pd # type: ignore
 import io
-import numpy as np
+import numpy as np # type: ignore
 import re
 from typing import Any, Dict
 
