@@ -4,6 +4,7 @@ import os
 import time
 import warnings
 
+import logic_sim
 import logic_io
 import view_topology
 import view_simulation
@@ -205,8 +206,18 @@ with tab_net:
     view_topology.render(well_data, active_schedule)
 
 with tab_sim:
-    view_simulation.render(well_data, active_schedule)
+    if not well_data:
+        st.warning("No well data loaded. Please check file mappings and reload.")
+    else:
+        with st.spinner("Running simulation..."):
+            res_df, def_df, snap = logic_sim.run_simulation_network(
+                well_data, 
+                active_schedule,
+                st.session_state['network'],
+                duration_years=st.session_state['cfg_econ'].get('cutoff_years', 20),
+                availability=st.session_state['cfg_econ'].get('availability', 1.0)
+            )
+        view_simulation.render(res_df, def_df, snap, st.session_state['network'])
 
 with tab_sens:
     view_scenarios.render(well_data, active_schedule)
-    
