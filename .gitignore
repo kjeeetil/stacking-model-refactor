@@ -6,6 +6,7 @@
 
 # 3. Whitelist the specific Python files (do not ignore these)
 !app.py
+!app_inspector.py
 !logic_econ.py
 !logic_io.py
 !logic_sim.py
@@ -13,6 +14,7 @@
 !view_scenarios.py
 !view_simulation.py
 !view_topology.py
+
 
 # 4. Whitelist the gitignore file itself
 !.gitignore

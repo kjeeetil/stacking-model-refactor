@@ -9,6 +9,7 @@ import logic_io
 import view_topology
 import view_simulation
 import view_scenarios
+import view_inspector
 
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
@@ -86,27 +87,7 @@ with st.sidebar:
     if st.button("🔄 Reload Files"):
         st.session_state['data_refresh_id'] += 1; st.cache_data.clear(); st.rerun()
     
-    with st.expander("🔍 Data Inspector", expanded=False):
-        for w_name in sorted(inspection_report.keys()):
-            info = inspection_report[w_name]
-            icon = "📝" if info['status'] == 'OK' else "⚠️"
-            with st.popover(f"{icon} {w_name}"):
-                st.write(f"File: `{info.get('file','?')}`")
-                cols = ["(None)"] + info.get('columns_found', [])
-                cur = info.get('mappings', {})
-                if w_name not in st.session_state['col_overrides']: st.session_state['col_overrides'][w_name] = {}
-                def get_idx(k):
-                    v = st.session_state['col_overrides'][w_name].get(k, cur.get(k))
-                    if v and str(v).startswith("User: "): v = v.replace("User: ", "")
-                    return cols.index(v) if v in cols else 0
-                n_o = st.selectbox("Oil", cols, index=get_idx('Oil_Rate'), key=f"o_{w_name}")
-                n_w = st.selectbox("Water", cols, index=get_idx('Water_Rate'), key=f"w_{w_name}")
-                n_g = st.selectbox("Gas", cols, index=get_idx('Gas_Rate'), key=f"g_{w_name}")
-                if st.button(f"Apply {w_name}"):
-                    st.session_state['col_overrides'][w_name]['Oil_Rate'] = n_o if n_o != "(None)" else None
-                    st.session_state['col_overrides'][w_name]['Water_Rate'] = n_w if n_w != "(None)" else None
-                    st.session_state['col_overrides'][w_name]['Gas_Rate'] = n_g if n_g != "(None)" else None
-                    st.session_state['data_refresh_id']+=1; st.cache_data.clear(); st.rerun()
+
 
     with st.expander("📁 Files & Config"):
         st.download_button("Save Config", logic_io.generate_config_file(st.session_state), "sim_config.xlsx")
@@ -202,7 +183,8 @@ with st.sidebar:
                 st.rerun()
 
 # --- TABS ---
-tab_net, tab_sim, tab_sens = st.tabs(["🌐 Topology", "▶️ Simulation", "🛠️ Scenarios"])
+# --- TABS ---
+tab_net, tab_sim, tab_sens, tab_insp = st.tabs(["🌐 Topology", "▶️ Simulation", "🛠️ Scenarios", "🔬 Data Inspector"])
 
 with tab_net:
     view_topology.render(well_data, active_schedule)
@@ -234,3 +216,6 @@ with tab_sim:
 
 with tab_sens:
     view_scenarios.render(well_data, active_schedule)
+
+with tab_insp:
+    view_inspector.render()
