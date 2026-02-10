@@ -1,0 +1,297 @@
+import pandas as pd
+import numpy as np
+import scipy.optimize as opt
+
+def run_simulation_network(well_data, schedule_df, network_config, duration_years=20, availability=1.0):
+    """
+    Runs simulation using LINEAR PROGRAMMING (LP) with GAS CONSTRAINTS.
+    
+    Updates:
+    1. Reads 'Gas_Rate' from well_data.
+    2. Adds Gas Limits to the LP constraints matrix.
+    3. Tracks Actual_Gas and Deferred_Gas.
+    """
+    # 1. SETUP
+    total_steps = int(duration_years * 12)
+    # Added Gas keys
+    res_keys = ['Potential_Oil', 'Potential_Wat', 'Potential_Liq', 'Potential_Gas',
+                'Actual_Oil', 'Actual_Wat', 'Actual_Liq', 'Actual_Gas',
+                'Deferred_Oil', 'Deferred_Gas']
+    
+    results = {} 
+    all_wells = [str(w) for w in schedule_df.index]
+    
+    for w in all_wells:
+        results[w] = {k: np.zeros(total_steps) for k in res_keys}
+    
+    constraint_history = [] 
+    start_map = schedule_df['Start_Month'].to_dict()
+    
+    # 2. BUILD NETWORK & INDICES
+    node_list = [n['id'] for n in network_config]
+    node_idx_map = {nid: i for i, nid in enumerate(node_list)}
+    n_nodes = len(node_list)
+    
+    child_nodes = {nid: [] for nid in node_list}
+    direct_wells = {nid: [] for nid in node_list}
+    node_def = {n['id']: n for n in network_config}
+    
+    for n in network_config:
+        pid = n.get('parent')
+        if pid and pid in child_nodes:
+            child_nodes[pid].append(n['id'])
+        for w in n.get('wells', []):
+            if w in all_wells:
+                direct_wells[n['id']].append(str(w))
+
+    subtree_wells = {nid: set() for nid in node_list}
+    
+    def get_subtree(nid):
+        wells = set(direct_wells[nid])
+        for c in child_nodes[nid]:
+            wells.update(get_subtree(c))
+        subtree_wells[nid] = wells
+        return wells
+
+    roots = [n['id'] for n in network_config if not n.get('parent')]
+    if not roots and network_config: roots = [network_config[0]['id']]
+    for r in roots: get_subtree(r)
+
+    # 3. BUILD WELL CURVES (Now includes Gas)
+    curves = {}
+    for w, df in well_data.items():
+        if 'Oil_Rate' in df.columns:
+            days = 30.44
+            
+            # Safe read for Gas
+            raw_o = df['Oil_Rate'].values
+            raw_w = df['Water_Rate'].values
+            raw_g = df['Gas_Rate'].values if 'Gas_Rate' in df.columns else np.zeros_like(raw_o)
+            
+            valid_mask = (raw_o > 1e-3) | (raw_w > 1e-3) | (raw_g > 1e-3)
+            if not np.any(valid_mask): continue
+            first_idx = np.argmax(valid_mask)
+            
+            active_o = raw_o[first_idx:]
+            active_w = raw_w[first_idx:]
+            active_g = raw_g[first_idx:]
+            
+            cum_o_profile = np.cumsum(active_o * days)
+            cum_o_profile = np.insert(cum_o_profile, 0, 0.0)
+            
+            curves[w] = {
+                'cum_o_axis': cum_o_profile,
+                'rate_o_vals': np.insert(active_o, 0, active_o[0]),
+                'rate_w_vals': np.insert(active_w, 0, active_w[0]),
+                'rate_g_vals': np.insert(active_g, 0, active_g[0]),
+                'max_cum_oil': cum_o_profile[-1]
+            }
+
+    # 4. INIT STATE
+    current_cum_oil = {w: 0.0 for w in all_wells}
+    last_choke = {w: 0.0 for w in all_wells} 
+    
+    # --- TIME LOOP ---
+    days_per_step = 30.44
+    eff_days = days_per_step * availability
+    
+    for t in range(total_steps):
+        
+        # A. CALCULATE POTENTIALS
+        active_wells_ids = []
+        active_pots = []      
+        step_pot_o = 0.0
+        
+        for w in all_wells:
+            start_t = int(start_map.get(w, 0))
+            if t >= start_t:
+                curve = curves.get(w)
+                if curve:
+                    cur_c = current_cum_oil[w]
+                    if cur_c >= curve['max_cum_oil']: 
+                        o, w_r, g = 0.0, 0.0, 0.0
+                    else:
+                        o = np.interp(cur_c, curve['cum_o_axis'], curve['rate_o_vals'])
+                        w_r = np.interp(cur_c, curve['cum_o_axis'], curve['rate_w_vals'])
+                        g = np.interp(cur_c, curve['cum_o_axis'], curve['rate_g_vals'])
+                    
+                    l = o + w_r
+                    
+                    results[w]['Potential_Oil'][t] = o
+                    results[w]['Potential_Wat'][t] = w_r
+                    results[w]['Potential_Liq'][t] = l
+                    results[w]['Potential_Gas'][t] = g
+                    
+                    if l > 1e-6 or g > 1e-6:
+                        active_wells_ids.append(w)
+                        active_pots.append({'o': o, 'w': w_r, 'g': g})
+                        step_pot_o += o
+
+        n_active_wells = len(active_wells_ids)
+        
+        # B. BUILD & SOLVE LP
+        if n_active_wells > 0:
+            n_x = n_active_wells
+            n_y = n_nodes
+            n_u = n_active_wells
+            n_vars = n_x + n_y + n_u
+            
+            well_idx_local = {wid: i for i, wid in enumerate(active_wells_ids)}
+            
+            c = np.zeros(n_vars)
+            A_ub = []
+            b_ub = []
+            
+            # 1. OBJECTIVE
+            # Maximize Oil + eps*Water + eps*Gas - lambda*Inertia
+            epsilon = 1e-5 
+            inertia_factor = 0.1 
+            
+            for i in range(n_x):
+                pot = active_pots[i]
+                # Reward all phases (Oil dominates)
+                c[i] = -1.0 * (pot['o'] + epsilon * pot['w'] + epsilon * pot['g'])
+                
+                # Penalty
+                penalty_weight = inertia_factor * (pot['o'] + 1.0) 
+                c[n_x + n_y + i] = penalty_weight
+            
+            # 2. INERTIA CONSTRAINTS
+            for i, wid in enumerate(active_wells_ids):
+                x_old = last_choke.get(wid, 0.0)
+                u_idx = n_x + n_y + i
+                
+                row_pos = np.zeros(n_vars); row_pos[i] = 1.0; row_pos[u_idx] = -1.0
+                A_ub.append(row_pos); b_ub.append(x_old)
+                
+                row_neg = np.zeros(n_vars); row_neg[i] = -1.0; row_neg[u_idx] = -1.0
+                A_ub.append(row_neg); b_ub.append(-x_old)
+
+            # 3. NETWORK CONSTRAINTS
+            for nid in node_list:
+                n_idx_global = node_idx_map[nid]
+                y_idx = n_x + n_idx_global
+                
+                nd = node_def[nid]
+                lim_o = float(nd.get('lim_oil', 1e9))
+                lim_w = float(nd.get('lim_wat', 1e9))
+                lim_l = float(nd.get('lim_liq', 1e9))
+                lim_g = float(nd.get('lim_gas', 1e9)) # New Gas Limit
+                sink  = float(nd.get('lim_sink', 0.0))
+                
+                # C1. Sink Conservation
+                row_cons = np.zeros(n_vars)
+                row_cons[y_idx] = -1.0
+                for child_id in child_nodes[nid]:
+                    c_idx = node_idx_map[child_id]
+                    row_cons[n_x + c_idx] = 1.0
+                for wid in direct_wells[nid]:
+                    if wid in well_idx_local:
+                        w_local = well_idx_local[wid]
+                        row_cons[w_local] = active_pots[w_local]['w']
+                A_ub.append(row_cons)
+                b_ub.append(sink)
+                
+                # C2. Water Limit
+                if lim_w < 9e8:
+                    row_w = np.zeros(n_vars); row_w[y_idx] = 1.0
+                    A_ub.append(row_w); b_ub.append(lim_w)
+                    
+                # C3. Oil Limit
+                if lim_o < 9e8:
+                    row_o = np.zeros(n_vars)
+                    for wid in subtree_wells[nid]:
+                        if wid in well_idx_local:
+                            row_o[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o']
+                    A_ub.append(row_o); b_ub.append(lim_o)
+                    
+                # C4. Liquid Limit
+                if lim_l < 9e8:
+                    row_l = np.zeros(n_vars); row_l[y_idx] = 1.0
+                    for wid in subtree_wells[nid]:
+                        if wid in well_idx_local:
+                            row_l[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o']
+                    A_ub.append(row_l); b_ub.append(lim_l)
+
+                # C5. Gas Limit (New)
+                # Gas is conserved like oil (no sinks defined for gas usually)
+                if lim_g < 9e8:
+                    row_g = np.zeros(n_vars)
+                    for wid in subtree_wells[nid]:
+                        if wid in well_idx_local:
+                            row_g[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['g']
+                    A_ub.append(row_g); b_ub.append(lim_g)
+
+            # 4. SOLVE
+            bounds = []
+            for _ in range(n_x): bounds.append((0, 1))    
+            for _ in range(n_y): bounds.append((0, None)) 
+            for _ in range(n_u): bounds.append((0, None)) 
+            
+            res = opt.linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method='highs')
+            
+            x_sol = np.zeros(n_x)
+            if res.success: x_sol = res.x[:n_x]
+            else: x_sol = np.ones(n_x)
+                
+            # 5. COMMIT
+            step_act_o = 0.0
+            
+            for i, w in enumerate(active_wells_ids):
+                choke = x_sol[i]
+                pot = active_pots[i]
+                last_choke[w] = choke
+                
+                act_o = pot['o'] * choke
+                act_w = pot['w'] * choke
+                act_g = pot['g'] * choke
+                act_l = act_o + act_w
+                
+                results[w]['Actual_Oil'][t] = act_o
+                results[w]['Actual_Wat'][t] = act_w
+                results[w]['Actual_Liq'][t] = act_l
+                results[w]['Actual_Gas'][t] = act_g
+                
+                results[w]['Deferred_Oil'][t] = max(0.0, pot['o'] - act_o)
+                results[w]['Deferred_Gas'][t] = max(0.0, pot['g'] - act_g)
+                
+                current_cum_oil[w] += act_o * eff_days
+                step_act_o += act_o
+
+            if step_pot_o > 1e-3 and step_act_o / step_pot_o < 0.999:
+                constraint_history.append("Network Constraint")
+            else:
+                constraint_history.append("None")
+        else:
+            constraint_history.append("None")
+
+    # 5. OUTPUT
+    final_rows = []
+    for w, metrics in results.items():
+        w_df = pd.DataFrame(metrics)
+        w_df['Well'] = w
+        w_df['Step'] = w_df.index + 1
+        final_rows.append(w_df)
+        
+    if not final_rows: return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+        
+    res_df = pd.concat(final_rows, ignore_index=True)
+    def_df = res_df.groupby('Step')[['Deferred_Oil', 'Deferred_Gas']].sum()
+    def_df.columns = ['Total_Deferred_Oil', 'Total_Deferred_Gas']
+    if len(constraint_history) < len(def_df):
+        constraint_history += ["None"] * (len(def_df) - len(constraint_history))
+    def_df['Constraint'] = constraint_history[:len(def_df)]
+    snap = res_df.groupby('Well')[['Actual_Oil', 'Actual_Wat', 'Actual_Gas', 'Deferred_Oil']].sum()
+    
+    return res_df, def_df, snap
+
+def calculate_potential_eur(well_data, schedule):
+    total = 0
+    if not well_data: return 0
+    for w in schedule.index:
+        w_str = str(w)
+        if w_str in well_data:
+            df = well_data[w_str]
+            if 'Oil_Rate' in df.columns:
+                total += df['Oil_Rate'].sum()
+    return total * 30.44 / 1e6
