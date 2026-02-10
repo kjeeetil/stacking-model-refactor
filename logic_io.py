@@ -184,15 +184,15 @@ def load_config_file(uploaded_file):
                 pmap = {}
                 for _, row in prof_df.iterrows():
                     pname = str(row.get('Profile', '')).strip()
-                    if pname:
+                    if pname and pname.lower() != 'nan':
                         pmap[pname] = {
-                            'Date': row.get('Date'),
-                            'Oil': row.get('Oil'),
-                            'Water': row.get('Water'),
-                            'Gas': row.get('Gas'),
-                            'Liquid_Unit': row.get('Liquid_Unit', 'stb/d'),
-                            'Gas_Unit': row.get('Gas_Unit', 'mcf/d'),
-                            'Skip': int(row.get('Skip', 0))
+                            'Date': row.get('Date') if pd.notna(row.get('Date')) else None,
+                            'Oil': row.get('Oil') if pd.notna(row.get('Oil')) else None,
+                            'Water': row.get('Water') if pd.notna(row.get('Water')) else None,
+                            'Gas': row.get('Gas') if pd.notna(row.get('Gas')) else None,
+                            'Liquid_Unit': row.get('Liquid_Unit', 'stb/d') if pd.notna(row.get('Liquid_Unit')) else 'stb/d',
+                            'Gas_Unit': row.get('Gas_Unit', 'mcf/d') if pd.notna(row.get('Gas_Unit')) else 'mcf/d',
+                            'Skip': int(row.get('Skip', 0)) if pd.notna(row.get('Skip')) else 0
                         }
                 if pmap: data['inspector_column_map'] = pmap
             except Exception as e: print(f"Profile config parse error: {e}")
@@ -294,6 +294,19 @@ def get_template_config():
                       'Value': [70, 0.1, 50, 2.5, 0.5, 20, 95]}).to_excel(writer, sheet_name='Economics', index=False)
         
         pd.DataFrame({'Item': ['Platform', 'Pipeline'], 'Month': [-24, -12], 'Facilities Capex ($MM)': [300, 200]}).to_excel(writer, sheet_name='Facilities', index=False)
+
+        # Profile Config Template
+        pd.DataFrame({
+            'Profile': ['Profile_A', 'Profile_B'],
+            'Date': ['Month', 'Month'],
+            'Oil': ['Oil Rate (stb/d)', 'Oil Rate (stb/d)'],
+            'Water': ['Water Rate (bbl/d)', 'Water Rate (bbl/d)'],
+            'Gas': ['Gas Rate (scf/d)', 'Gas Rate (scf/d)'],
+            'Liquid_Unit': ['stb/d', 'stb/d'],
+            'Gas_Unit': ['mcf/d', 'mcf/d'],
+            'Skip': [0, 0]
+        }).to_excel(writer, sheet_name='Profile_Config', index=False)
+
     return output.getvalue()
 
 def get_well_template():
