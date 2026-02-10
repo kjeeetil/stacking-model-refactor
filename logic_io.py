@@ -2,13 +2,14 @@ import pandas as pd
 import io
 import numpy as np
 import re
+from typing import Any, Dict
 
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
     """
-    well_data = {}
-    report = {}
+    well_data: Dict[str, Any] = {}
+    report: Dict[str, Any] = {}
     
     # We need access to the normalizer, but it's in view_inspector. 
     # To avoid circular imports, we can re-implement or pass the function.
@@ -79,7 +80,7 @@ def load_config_file(uploaded_file):
         except ImportError: return None, "Missing dependency: openpyxl."
         except Exception as e: return None, f"File format error: {str(e)}"
 
-        data = {}
+        data: Dict[str, Any] = {}
         sheet_map = {s.lower().strip(): s for s in xl.sheet_names}
         
         # 1. Wells
