@@ -169,22 +169,19 @@ def render():
     if 'inspector_column_map' not in st.session_state: st.session_state['inspector_column_map'] = {}
     if 'inspector_groups' not in st.session_state: st.session_state['inspector_groups'] = {'Group 1': []}
 
-    st.header("📊 Profile Inspector & Economics")
+    # Remove Config Section entirely from here
     
-    col_settings, col_main = st.columns([1, 3])
+    st.header("📊 Profile Inspector")
     
-    # --- LEFT COLUMN: SETTINGS (Formerly Sidebar) ---
-    with col_settings:
-        st.subheader("Global Settings")
-        display_unit = st.selectbox("Display Unit", list(LIQUID_FACTORS.keys()), key="insp_disp_unit")
+    # --- TOP CONTROL BAR (One Row) ---
+    with st.expander("⚙️ Settings & Imports", expanded=False):
+        c_set1, c_set2, c_set3 = st.columns(3)
+        display_unit_liq = c_set1.selectbox("Display Unit (Liquid)", list(LIQUID_FACTORS.keys()), key="insp_disp_unit_l")
+        display_unit_gas = c_set2.selectbox("Display Unit (Gas)", list(GAS_FACTORS.keys()), key="insp_disp_unit_g")
+        time_basis = "Month" # Forced default or keep hidden if logic needs it, but economics is gone so maybe not needed? 
+                             # Actually logic uses it for normalize, let's keep it simple or hide it.
         
-        st.subheader("Economics (Oil)")
-        oil_price = st.number_input("Oil Price ($/bbl)", value=70.0, key="insp_oil_price")
-        disc_rate = st.number_input("Discount (%)", value=10.0, key="insp_disc_rate") / 100.0
-        time_basis = st.selectbox("Numeric Time Basis", ["Month", "Year", "Day"], key="insp_time_basis")
-        
-        st.divider()
-        st.subheader("Import Profiles")
+        # File Uploader
         files = st.file_uploader("Upload Excel", type=['xlsx'], accept_multiple_files=True, key="insp_uploader")
         
         if files:
@@ -198,14 +195,16 @@ def render():
                     cols = list(df_prev.columns)
                     
                     name = st.text_input("Profile Name", value=sel_src.split('|')[-1].strip())
-                    d_col = st.selectbox("Date Col", ["(Index)"] + cols)
-                    o_col = st.selectbox("Oil Col", cols, index=0)
-                    w_col = st.selectbox("Water Col", ["None"] + cols)
-                    g_col = st.selectbox("Gas Col", ["None"] + cols)
+                    c1, c2, c3, c4 = st.columns(4)
+                    d_col = c1.selectbox("Date Col", ["(Index)"] + cols)
+                    o_col = c2.selectbox("Oil Col", cols, index=0)
+                    w_col = c3.selectbox("Water Col", ["None"] + cols)
+                    g_col = c4.selectbox("Gas Col", ["None"] + cols)
                     
-                    c_u1, c_u2 = st.columns(2)
+                    c_u1, c_u2, c_skip = st.columns(3)
                     l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()))
                     g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()))
+                    skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0)
                     
                     if st.form_submit_button("📥 Add Profile"):
                         st.session_state['inspector_loaded_data'][name] = df_prev
@@ -213,71 +212,79 @@ def render():
                             'Date': d_col, 'Oil': o_col, 
                             'Water': None if w_col == "None" else w_col,
                             'Gas': None if g_col == "None" else g_col,
-                            'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': 0
+                            'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v
                         }
                         st.success(f"Added {name}")
                         st.rerun()
 
-    # --- RIGHT COLUMN: MAIN CONTENT ---
-    with col_main:
-        if not st.session_state['inspector_loaded_data']:
-            st.info("👈 Please upload and import data from the settings panel to begin.")
-            return
+    if not st.session_state['inspector_loaded_data']:
+        st.info("👈 Open Settings to upload and import data.")
+        return
 
-        tab_viz, tab_edit = st.tabs(["📈 Dashboard", "🛠️ Edit & Export"])
+    tab_viz, tab_edit = st.tabs(["📈 Dashboard", "🛠️ Edit & Export"])
 
-        # --- TAB 1: VISUALIZATION ---
-        with tab_viz:
-            # Groups
-            with st.expander("📁 Group Management", expanded=False):
-                c_g1, c_g2 = st.columns([1, 3])
-                new_g = c_g1.text_input("New Group", key="insp_new_group")
-                if c_g1.button("Create", key="insp_create_group") and new_g: 
-                    st.session_state['inspector_groups'][new_g] = []
-                
-                for g in st.session_state['inspector_groups']:
-                    st.session_state['inspector_groups'][g] = st.multiselect(
-                        f"{g}", 
-                        list(st.session_state['inspector_loaded_data'].keys()), 
-                        default=st.session_state['inspector_groups'][g],
-                        key=f"insp_group_multi_{g}"
-                    )
-
-            # Plotting
-            plot_data = []
+    # --- TAB 1: VISUALIZATION ---
+    with tab_viz:
+        # Groups
+        with st.expander("📁 Group Management", expanded=False):
+            c_g1, c_g2 = st.columns([1, 3])
+            new_g = c_g1.text_input("New Group", key="insp_new_group")
+            if c_g1.button("Create", key="insp_create_group") and new_g: 
+                st.session_state['inspector_groups'][new_g] = []
             
-            for g_name, wells in st.session_state['inspector_groups'].items():
-                if not wells: continue
+            for g in st.session_state['inspector_groups']:
+                st.session_state['inspector_groups'][g] = st.multiselect(
+                    f"{g}", 
+                    list(st.session_state['inspector_loaded_data'].keys()), 
+                    default=st.session_state['inspector_groups'][g],
+                    key=f"insp_group_multi_{g}"
+                )
+
+        # Plotting
+        plot_data = []
+        
+        for g_name, wells in st.session_state['inspector_groups'].items():
+            if not wells: continue
+            
+            # Normalize all wells in group
+            dfs = []
+            for w in wells:
+                raw = st.session_state['inspector_loaded_data'][w]
+                cfg = st.session_state['inspector_column_map'][w]
+                norm = normalize_profile(raw, cfg) # Returns Base Units
+                if not norm.empty: dfs.append(norm.set_index('Unified_Date'))
                 
-                # Normalize all wells in group
-                dfs = []
-                for w in wells:
-                    raw = st.session_state['inspector_loaded_data'][w]
-                    cfg = st.session_state['inspector_column_map'][w]
-                    norm = normalize_profile(raw, cfg) # Returns Base Units
-                    if not norm.empty: dfs.append(norm.set_index('Unified_Date'))
-                    
-                if dfs:
-                    # Aggregate Group
-                    combined = pd.concat(dfs).groupby(level=0).sum()
-                    
-                    # Convert for Display
-                    disp_factor = 1.0 / LIQUID_FACTORS[display_unit]
-                    combined['Display_Rate'] = combined['Unified_Oil'] * disp_factor
-                    
-                    # Calculate Econ (Oil only)
-                    econ_df = pd.DataFrame({'Date': combined.index, 'Rate': combined['Unified_Oil']}) # Use Base Unit (stb) for Econ
-                    cum, pv = calculate_economics(econ_df, oil_price, disc_rate, time_basis)
-                    
-                    combined = combined.reset_index()
-                    combined['Group'] = f"{g_name} (PV: ${pv/1e6:.1f}MM)"
-                    plot_data.append(combined)
-                    
-            if plot_data:
-                full_df = pd.concat(plot_data)
-                fig = px.line(full_df, x='Unified_Date', y='Display_Rate', color='Group', 
-                              title=f"Group Oil Production", labels={'Display_Rate': f'Oil Rate ({display_unit})'})
-                st.plotly_chart(fig, use_container_width=True)
+            if dfs:
+                # Aggregate Group
+                combined = pd.concat(dfs).groupby(level=0).sum()
+                
+                # Convert for Display
+                disp_factor_l = 1.0 / LIQUID_FACTORS[display_unit_liq]
+                disp_factor_g = 1.0 / GAS_FACTORS[display_unit_gas]
+                
+                combined['Display_Oil'] = combined['Unified_Oil'] * disp_factor_l
+                combined['Display_Gas'] = combined['Unified_Gas'] * disp_factor_g
+                
+                combined = combined.reset_index()
+                combined['Group'] = g_name
+                plot_data.append(combined)
+                
+        if plot_data:
+            full_df = pd.concat(plot_data)
+            
+            # Dual Axis Plot? Or just two plots. Let's do two traces.
+            # Actually, standard is to show Oil, but user asked for Gas option. 
+            # Let's show both nicely using Facets or simple lines.
+            
+            fig = px.line(full_df, x='Unified_Date', y='Display_Oil', color='Group', 
+                          title=f"Oil Production ({display_unit_liq})", labels={'Display_Oil': f'Oil Rate'})
+            st.plotly_chart(fig, use_container_width=True)
+            
+            # Check if we should show gas
+            if full_df['Display_Gas'].sum() > 1.0:
+                 fig_g = px.line(full_df, x='Unified_Date', y='Display_Gas', color='Group', 
+                          title=f"Gas Production ({display_unit_gas})", labels={'Display_Gas': f'Gas Rate'})
+                 st.plotly_chart(fig_g, use_container_width=True)
         
         # --- TAB 2: EDIT & EXPORT ---
         with tab_edit:
