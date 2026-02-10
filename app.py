@@ -14,9 +14,10 @@ import view_inspector
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
 @st.cache_data(ttl=300, show_spinner=False) 
-def load_and_inspect_data(file_map, overrides, _force_refresh_id):
-    data, report = logic_io.load_well_data(file_map, overrides)
-    return data, report
+@st.cache_data(ttl=300, show_spinner=False) 
+def get_simulation_data(schedule_df, inspector_data, inspector_map, _force_refresh_id):
+    # Wrapper to cache the conversion
+    return logic_io.get_data_from_inspector(schedule_df, inspector_data, inspector_map)
 
 # --- APP SETUP ---
 st.set_page_config(layout="wide", page_title="Development Planner")
@@ -29,6 +30,10 @@ if 'cfg_facs_profile' not in st.session_state: st.session_state['cfg_facs_profil
 if 'cfg_econ' not in st.session_state: 
     # Default Availability = 1.0
     st.session_state['cfg_econ'] = {'oil_price': 70, 'discount': 0.1, 'fixed': 0, 'var_oil': 0, 'var_wat': 0, 'cutoff_years': 20, 'availability': 1.0}
+
+# Initialize Inspector State (so it's available for Schedule)
+if 'inspector_loaded_data' not in st.session_state: st.session_state['inspector_loaded_data'] = {}
+if 'inspector_column_map' not in st.session_state: st.session_state['inspector_column_map'] = {}
 
 if not st.session_state['is_initialized']:
     st.title("Development Planner")
@@ -58,17 +63,16 @@ if not st.session_state['is_initialized']:
 st.session_state['cfg_wells']['Well'] = st.session_state['cfg_wells']['Well'].astype(str)
 active_schedule = st.session_state['cfg_wells'][st.session_state['cfg_wells']['Active'] == True].set_index('Well')
 
-try: available_files = sorted([f for f in os.listdir('.') if f.endswith('.xlsx')])
-except: available_files = []
+# Determine available profiles from Inspector
+available_profiles = sorted(list(st.session_state['inspector_loaded_data'].keys()))
 
-if available_files:
-    file_map_lower = {f.lower(): f for f in available_files}
-    def heal_case(val):
-        s = str(val); return file_map_lower.get(s.lower(), s)
-    st.session_state['cfg_wells']['File'] = st.session_state['cfg_wells']['File'].apply(heal_case)
-
-file_map_temp = dict(zip(st.session_state['cfg_wells']['Well'], st.session_state['cfg_wells']['File']))
-well_data, inspection_report = load_and_inspect_data(file_map_temp, st.session_state['col_overrides'], st.session_state['data_refresh_id'])
+# DATA LOADING (From Inspector)
+well_data, inspection_report = get_simulation_data(
+    active_schedule, 
+    st.session_state['inspector_loaded_data'], 
+    st.session_state['inspector_column_map'], 
+    st.session_state['data_refresh_id']
+)
 
 for n in st.session_state['network']: n['wells'] = [str(w).strip() for w in n['wells']]
 conn = set(); 
@@ -107,10 +111,21 @@ with st.sidebar:
             "Active": st.column_config.CheckboxColumn("On", width="small"), 
             "Start_Month": st.column_config.NumberColumn("Start", width="small"), 
             "Capex": st.column_config.NumberColumn("Capex ($MM)", format="$%.1f"), 
+            "Capex": st.column_config.NumberColumn("Capex ($MM)", format="$%.1f"), 
             "Well": st.column_config.TextColumn("Well", required=True)
         }
-        if available_files: col_cfg["File"] = st.column_config.SelectboxColumn("File", options=available_files, required=True)
-        else: col_cfg["File"] = st.column_config.TextColumn("File", required=True)
+        
+        # Ensure 'Profile' column exists in dataframe (migration from File)
+        if 'Profile' not in st.session_state['cfg_wells'].columns:
+             if 'File' in st.session_state['cfg_wells'].columns:
+                 st.session_state['cfg_wells'].rename(columns={'File': 'Profile'}, inplace=True)
+             else:
+                 st.session_state['cfg_wells']['Profile'] = ""
+
+        if available_profiles: 
+            col_cfg["Profile"] = st.column_config.SelectboxColumn("Profile", options=available_profiles, required=True)
+        else: 
+            col_cfg["Profile"] = st.column_config.TextColumn("Profile", required=True)
         
         # Wrapped in form to prevent constant re-runs/fighting
         with st.form("schedule_form"):
@@ -191,7 +206,8 @@ with tab_net:
 
 with tab_sim:
     if not well_data:
-        st.warning("No well data loaded. Please check file mappings and reload.")
+    if not well_data:
+        st.warning("No well data loaded. Please check Schedule Profiles and Data Inspector.")
     else:
         # Initialize results container
         if 'sim_results' not in st.session_state:

@@ -3,65 +3,74 @@ import io
 import numpy as np
 import re
 
-def load_well_data(file_mapping, overrides=None):
+def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
+    """
+    Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
+    """
     well_data = {}
-    inspection_report = {} 
-    if overrides is None: overrides = {}
-    for well_name, file_path in file_mapping.items():
-        w_str = str(well_name).strip()
-        report = {'status': 'OK', 'sheet': '?', 'mappings': {}, 'columns_found': [], 'alerts': []}
+    report = {}
+    
+    # We need access to the normalizer, but it's in view_inspector. 
+    # To avoid circular imports, we can re-implement or pass the function.
+    # checking imports... view_inspector imports pandas.. logic_io imports pandas.
+    # It's better to duplicate the simple normalize logic here or move it to logic_io from view_inspector.
+    # For now, I'll implement a robust normalize here that matches view_inspector.
+    
+    # Liquid Factors (Base: stb/d)
+    LIQUID_FACTORS = {'stb/d': 1.0, 'k bbl/d': 1000.0, 'sm3/d': 6.2898, 'M sm3/d': 6289.8}
+    GAS_FACTORS = {'mcf/d': 1.0, 'mmscf/d': 1000.0, 'sm3/d': 0.035315, 'M sm3/d': 35.315}
+
+    valid_profiles = set(inspector_data.keys())
+    
+    for _, row in schedule_df.iterrows():
         try:
-            xl = pd.ExcelFile(file_path)
-            sheet_name = 'Sheet1' if 'Sheet1' in xl.sheet_names else xl.sheet_names[0]
-            df = xl.parse(sheet_name)
-            report['sheet'] = sheet_name
-            report['file'] = str(file_path)
-            df.columns = df.columns.astype(str).str.strip()
-            report['columns_found'] = list(df.columns)
+            w_name = str(row['Well'])
+            profile_name = str(row['Profile']) # Changed from File to Profile
             
-            # Target Oil, Water, and Gas
-            targets = ['Oil_Rate', 'Water_Rate', 'Gas_Rate']
-            final_df = pd.DataFrame()
-            user_map = overrides.get(w_str, {})
-            
-            for target in targets:
-                source_col = None
-                if target in user_map:
-                    col_choice = user_map[target]
-                    if col_choice in df.columns:
-                        source_col = col_choice
-                        report['mappings'][target] = f"User: {col_choice}"
-                    elif col_choice is not None:
-                        report['alerts'].append(f"Override '{col_choice}' not found.")
+            if profile_name in valid_profiles:
+                raw_df = inspector_data[profile_name]
+                cfg = inspector_map.get(profile_name, {})
                 
-                if not source_col:
-                    keywords = []
-                    if target == 'Oil_Rate': keywords = ['oil', 'qo', 'condensate']
-                    elif target == 'Water_Rate': keywords = ['wat', 'qw']
-                    elif target == 'Gas_Rate': keywords = ['gas', 'qg']
-                    
-                    candidates = [c for c in df.columns if any(k in c.lower() for k in keywords) 
-                                  and 'cut' not in c.lower() and 'gor' not in c.lower() and 'cum' not in c.lower()]
-                    if candidates:
-                        source_col = candidates[0]
-                        report['mappings'][target] = source_col
+                # NORMALIZE
+                # -------------------------------------------------
+                temp = raw_df.copy()
+                skip = cfg.get('Skip', 0)
+                if skip > 0: temp = temp.iloc[skip:]
                 
-                if source_col:
-                    final_df[target] = df[source_col]
-                else:
-                    final_df[target] = 0.0
-                    report['mappings'][target] = "(None)" 
-            
-            final_df['Liquid_Rate'] = final_df['Oil_Rate'] + final_df['Water_Rate']
-            final_df['WC'] = np.where(final_df['Liquid_Rate'] > 0, final_df['Water_Rate'] / final_df['Liquid_Rate'], 0.0)
-            
-            if not final_df.empty: well_data[w_str] = final_df.fillna(0)
-            else: report['status'] = 'Empty'
+                # Date
+                d_col = cfg.get('Date')
+                if d_col == "(Index)": temp['Unified_Date'] = temp.index
+                elif d_col in temp.columns: 
+                    temp['Unified_Date'] = pd.to_datetime(temp[d_col], errors='coerce')
+                    if temp['Unified_Date'].isna().all():
+                        temp['Unified_Date'] = pd.to_numeric(temp[d_col], errors='coerce').fillna(0)
+                        
+                # Factors
+                lf = LIQUID_FACTORS.get(cfg.get('Liquid_Unit', 'stb/d'), 1.0)
+                gf = GAS_FACTORS.get(cfg.get('Gas_Unit', 'mcf/d'), 1.0)
+                
+                # Rates
+                if cfg.get('Oil') in temp.columns: temp['Oil_Rate'] = pd.to_numeric(temp[cfg['Oil']], errors='coerce').fillna(0) * lf
+                else: temp['Oil_Rate'] = 0.0
+                
+                if cfg.get('Water') in temp.columns: temp['Water_Rate'] = pd.to_numeric(temp[cfg['Water']], errors='coerce').fillna(0) * lf
+                else: temp['Water_Rate'] = 0.0
+
+                if cfg.get('Gas') in temp.columns: temp['Gas_Rate'] = pd.to_numeric(temp[cfg['Gas']], errors='coerce').fillna(0) * gf
+                else: temp['Gas_Rate'] = 0.0
+
+                temp['Liquid_Rate'] = temp['Oil_Rate'] + temp['Water_Rate']
+                
+                # Cleanup
+                final_df = temp.dropna(subset=['Unified_Date']).sort_values('Unified_Date').fillna(0)
+                well_data[w_name] = final_df
+                report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(final_df)}
+            else:
+                report[w_name] = {'status': 'Missing Profile', 'source': profile_name}
         except Exception as e:
-            report['status'] = 'Error'
-            report['alerts'].append(str(e))
-        inspection_report[w_str] = report
-    return well_data, inspection_report
+            report[w_name] = {'status': 'Error', 'details': str(e)}
+            
+    return well_data, report
 
 def load_config_file(uploaded_file):
     try:
@@ -166,6 +175,27 @@ def load_config_file(uploaded_file):
                                 except: pass
                         data['cfg_facs'] = val
             except Exception as e: print(f"Facilities parse warning: {e}")
+
+        # 5. Profile Mappings (Inspector Config)
+        if 'profile_config' in sheet_map:
+            try:
+                prof_df = xl.parse(sheet_map['profile_config'])
+                # Expected columns: Profile, Date, Oil, Water, Gas, Liquid_Unit, Gas_Unit, Skip
+                pmap = {}
+                for _, row in prof_df.iterrows():
+                    pname = str(row.get('Profile', '')).strip()
+                    if pname:
+                        pmap[pname] = {
+                            'Date': row.get('Date'),
+                            'Oil': row.get('Oil'),
+                            'Water': row.get('Water'),
+                            'Gas': row.get('Gas'),
+                            'Liquid_Unit': row.get('Liquid_Unit', 'stb/d'),
+                            'Gas_Unit': row.get('Gas_Unit', 'mcf/d'),
+                            'Skip': int(row.get('Skip', 0))
+                        }
+                if pmap: data['inspector_column_map'] = pmap
+            except Exception as e: print(f"Profile config parse error: {e}")
             
         return data, None
     except Exception as e: return None, f"Unexpected Loader Error: {str(e)}"
@@ -175,6 +205,10 @@ def generate_config_file(session_state):
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
         df_wells = session_state['cfg_wells'].copy()
         if 'Capex' in df_wells.columns: df_wells.rename(columns={'Capex': 'Capex ($MM)'}, inplace=True)
+        # Ensure Profile column exists before save, fallback to File if needed for retro-compatibility
+        if 'Profile' not in df_wells.columns and 'File' in df_wells.columns:
+            df_wells.rename(columns={'File': 'Profile'}, inplace=True)
+            
         df_wells.to_excel(writer, sheet_name='Wells', index=False)
         
         net_rows = []
@@ -197,6 +231,15 @@ def generate_config_file(session_state):
             fac_prof.rename(columns={'Capex': 'Facilities Capex ($MM)'}).to_excel(writer, sheet_name='Facilities', index=False)
         else:
             pd.DataFrame({'Item': ['Facilities Capex ($MM)'], 'Value': [session_state['cfg_facs']]}).to_excel(writer, sheet_name='Facilities', index=False)
+            
+        # Profile Configuration
+        if 'inspector_column_map' in session_state and session_state['inspector_column_map']:
+            p_rows = []
+            for pname, cfg in session_state['inspector_column_map'].items():
+                r = cfg.copy()
+                r['Profile'] = pname
+                p_rows.append(r)
+            pd.DataFrame(p_rows).to_excel(writer, sheet_name='Profile_Config', index=False)
     return output.getvalue()
 
 def convert_df_to_excel(res_df, deferment_df=None):
@@ -237,7 +280,7 @@ def convert_df_to_excel(res_df, deferment_df=None):
 def get_template_config():
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-        pd.DataFrame({'Well': ['Well_A', 'Well_B'], 'File': ['data_A.xlsx', 'data_B.xlsx'], 
+        pd.DataFrame({'Well': ['Well_A', 'Well_B'], 'Profile': ['Profile_A', 'Profile_B'], 
                       'Active': [True, True], 'Start_Month': [1, 6], 'Capex ($MM)': [50, 50]}).to_excel(writer, sheet_name='Wells', index=False)
         
         # Added lim_gas to template
