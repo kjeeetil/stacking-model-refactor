@@ -1,228 +1,160 @@
 import streamlit as st
+import plotly.graph_objects as go
+import plotly.colors as pc
 import pandas as pd
 import numpy as np
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-import plotly.express as px
-import copy
-import logic_sim
-import logic_econ
-import logic_io
-import gc
-from contextlib import contextmanager
-import time
 
-@contextmanager
-def profile(name):
-    start = time.time(); yield; end = time.time()
-    st.sidebar.caption(f"⏱️ {name}: {end - start:.3f}s")
+def render(res_df, def_df, snap, network_config):
+    """
+    Renders the main simulation dashboard:
+    - 4 Stacked Area Plots (Oil, Liquid, Water, Gas) with Limit Lines.
+    - Constraint/Deferment Bar Chart.
+    - Raw Data Expander.
+    """
+    # 1. SETUP & LIMITS
+    # Find the Root Node (usually FPSO) to get global limits
+    root_node = next((n for n in network_config if not n.get('parent')), None)
+    if not root_node and len(network_config) > 0: root_node = network_config[0]
+    
+    lim_oil = float(root_node.get('lim_oil', 1e9)) if root_node else 1e9
+    lim_liq = float(root_node.get('lim_liq', 1e9)) if root_node else 1e9
+    lim_wat = float(root_node.get('lim_wat', 1e9)) if root_node else 1e9
+    lim_gas = float(root_node.get('lim_gas', 1e9)) if root_node else 1e9 
 
-def optimize_df_memory(df):
-    if df is None or df.empty: return df
-    fcols = df.select_dtypes('float').columns
-    df[fcols] = df[fcols].astype('float32')
-    return df
-
-@st.cache_data(show_spinner="Running Physics...")
-def run_simulation_cached(_well_data, schedule_df, network_config, duration, availability):
-    res, def_df, snap = logic_sim.run_simulation_network(_well_data, schedule_df, network_config, duration, availability)
-    return optimize_df_memory(res), def_df, snap
-
-def render(well_data, active_schedule):
-    # --- RUN BUTTON ---
-    if st.button("▶️ RUN SIMULATION", type="primary", use_container_width=True):
-        if not well_data: st.error("No well data found.")
-        else:
-            with profile("Full Run"):
-                cutoff = st.session_state['cfg_econ'].get('cutoff_years', 20.0)
-                avail = st.session_state['cfg_econ'].get('availability', 1.0) 
-                
-                # Physics
-                res, def_df, _ = run_simulation_cached(well_data, active_schedule, copy.deepcopy(st.session_state['network']), cutoff, avail)
-                
-                # Economics
-                with profile("Econ"):
-                    ep = {
-                        'oil_price': st.session_state['cfg_econ']['oil_price'], 
-                        'fixed_opex_monthly': (st.session_state['cfg_econ']['fixed'] * 1e6) / 12, 
-                        'var_oil_opex': st.session_state['cfg_econ']['var_oil'], 
-                        'var_wat_opex': st.session_state['cfg_econ']['var_wat'], 
-                        'discount': st.session_state['cfg_econ']['discount'],
-                        'availability': avail
-                    }
-                    fac_scalar = st.session_state.get('cfg_facs', 0.0)
-                    fac_prof = st.session_state.get('cfg_facs_profile', None)
-                    
-                    cf_df, npv = logic_econ.calculate_cashflow(res, active_schedule, fac_scalar, ep, fac_prof)
-                    w_econ, w_det = logic_econ.calculate_well_economics(res, active_schedule, well_data, ep)
-                    p_met = logic_econ.calculate_project_economics(cf_df)
-                
-                # Store Results
-                st.session_state['sim_results'] = res
-                st.session_state['deferment'] = def_df
-                st.session_state['cf_df'] = cf_df
-                st.session_state['sim_npv'] = npv
-                st.session_state['well_econ'] = w_econ
-                st.session_state['well_details'] = w_det
-                st.session_state['proj_metrics'] = p_met
-                gc.collect()
-
-    # --- RESULTS DISPLAY ---
-    if 'sim_results' in st.session_state:
-        res = st.session_state['sim_results']
-        def_df = st.session_state['deferment']
-        cf_df = st.session_state['cf_df']
-        npv = st.session_state['sim_npv']
-        p_met = st.session_state.get('proj_metrics', {'irr': 0, 'payback_years': 0, 'pi': 0})
+    # Prepare Data
+    try:
+        df_oil = res_df.pivot(index='Step', columns='Well', values='Actual_Oil').fillna(0)
+        df_wat = res_df.pivot(index='Step', columns='Well', values='Actual_Wat').fillna(0)
+        df_liq = res_df.pivot(index='Step', columns='Well', values='Actual_Liq').fillna(0)
         
-        # 1. METRICS
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("NPV", f"${npv:.1f} M")
-        c2.metric("IRR", f"{p_met['irr']*100:.1f}%")
-        pb_str = f"{p_met['payback_years']:.1f} Yrs" if pd.notna(p_met['payback_years']) else "> Life"
-        c3.metric("Payback", pb_str)
-        c4.download_button("💾 Download Excel", logic_io.convert_df_to_excel(res, deferment_df=def_df), "results.xlsx", use_container_width=True)
+        if 'Actual_Gas' in res_df.columns:
+            df_gas = res_df.pivot(index='Step', columns='Well', values='Actual_Gas').fillna(0)
+        else:
+            df_gas = pd.DataFrame(0.0, index=df_oil.index, columns=df_oil.columns)
 
-        # 2. WELL ECONOMICS TABLE
-        if not st.session_state['well_econ'].empty:
-            with st.expander("Well Economics", expanded=False):
-                st.dataframe(st.session_state['well_econ'], column_config={
-                    "Op. CF Profile": st.column_config.LineChartColumn("Op. Cashflow", width="medium"),
-                    "Choke %": st.column_config.LineChartColumn("Choke %", y_min=0, y_max=100, width="medium")
-                }, hide_index=True, use_container_width=True)
+    except Exception as e:
+        st.error(f"Error processing simulation data: {e}")
+        return
 
-        # 3. PLOTLY CHARTS
-        with profile("Plot Rendering"):
-            # Data Prep: Group by Year for smoother but aggregated plotting, 
-            # or use monthly 'Step' for full resolution. 
-            # Let's use Yearly averages for the profiles to match previous logic, 
-            # but plot them against time.
-            res['Year_Rel'] = (res['Step'] - 1) / 12.0
+    wells = df_oil.columns.tolist()
+    steps = df_oil.index.tolist()
+    
+    # --- HELPER: GENERIC PLOTTER (The reason for the code reduction) ---
+    def create_stack_plot(df_data, limit_val, title, color_theme, y_label="Rate", is_gas=False):
+        fig = go.Figure()
+        
+        # Select Color Palette
+        if color_theme == "Green": palette = pc.sequential.Greens
+        elif color_theme == "Blue": palette = pc.sequential.Blues
+        elif color_theme == "Cyan": palette = pc.sequential.Teal
+        elif color_theme == "Orange": palette = pc.sequential.Oranges
+        else: palette = pc.sequential.Viridis
             
-            # Pivot Data
-            piv_o = res.pivot(index='Year_Rel', columns='Well', values='Actual_Oil').fillna(0)
-            piv_w = res.pivot(index='Year_Rel', columns='Well', values='Actual_Wat').fillna(0)
-            piv_l = res.pivot(index='Year_Rel', columns='Well', values='Actual_Liq').fillna(0)
+        # Generate colors for wells
+        # We sample the palette to get distinct colors for each well
+        c_len = len(palette)
+        if len(wells) > 1:
+            well_colors = [palette[int(i * (c_len-2) / (len(wells) - 1)) + 1] for i in range(len(wells))]
+        else:
+            well_colors = [palette[-3]] # Pick a nice middle color
+
+        # Add Traces
+        for i, w in enumerate(wells):
+            fig.add_trace(go.Scatter(
+                x=steps, y=df_data[w],
+                mode='lines',
+                name=w,
+                stackgroup='one', 
+                line=dict(width=0.5, color=well_colors[i]),
+                fillcolor=well_colors[i]
+            ))
+
+        # Add Limit Line
+        if limit_val < 9e8:
+            fig.add_trace(go.Scatter(
+                x=[steps[0], steps[-1]], 
+                y=[limit_val, limit_val],
+                mode='lines',
+                name='Capacity',
+                line=dict(color='red' if not is_gas else '#d35400', width=2, dash='dash')
+            ))
+
+        fig.update_layout(
+            title=title,
+            xaxis_title="Time (Months)",
+            yaxis_title=y_label,
+            height=280,
+            margin=dict(l=20, r=20, t=30, b=20),
+            hovermode='x unified',
+            showlegend=True,
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+        )
+        return fig
+
+    # --- RENDER CHARTS ---
+    st.subheader("Simulation Results")
+    
+    # 1. Oil & Liquid
+    c1, c2 = st.columns(2)
+    c1.plotly_chart(create_stack_plot(df_oil, lim_oil, "Oil Production", "Green", "stb/d"), use_container_width=True)
+    c2.plotly_chart(create_stack_plot(df_liq, lim_liq, "Liquid Production", "Blue", "bbl/d"), use_container_width=True)
+    
+    # 2. Water & Gas
+    c3, c4 = st.columns(2)
+    c3.plotly_chart(create_stack_plot(df_wat, lim_wat, "Water Production", "Cyan", "bbl/d"), use_container_width=True)
+    
+    # Only show Gas if relevant
+    total_gas = df_gas.sum().sum()
+    if total_gas > 1.0 or lim_gas < 9e8:
+        c4.plotly_chart(create_stack_plot(df_gas, lim_gas, "Gas Production", "Orange", "scf/d", is_gas=True), use_container_width=True)
+    else:
+        c4.info("No significant Gas production or limits defined.")
+
+    # 3. Deferment / Constraints
+    st.markdown("---")
+    st.subheader("Constraints & Deferment")
+    
+    if def_df is not None and not def_df.empty:
+        fig_def = go.Figure()
+        
+        # Deferred Oil
+        fig_def.add_trace(go.Bar(
+            x=def_df.index, y=def_df['Total_Deferred_Oil'],
+            name='Deferred Oil', marker_color='#e74c3c'
+        ))
+        
+        # Deferred Gas (Optional, on secondary axis if needed, but stacked/grouped is safer)
+        if 'Total_Deferred_Gas' in def_df.columns and def_df['Total_Deferred_Gas'].sum() > 1:
+             fig_def.add_trace(go.Bar(
+                x=def_df.index, y=def_df['Total_Deferred_Gas'] / 1000, # Scale to mscf? Or just hide. 
+                name='Deferred Gas (mscf/d)', marker_color='#f39c12', visible='legendonly'
+            ))
+
+        # Constraint Labels
+        if 'Constraint' in def_df.columns:
+            # Filter to only show labels when the constraint Type changes (to avoid clutter)
+            df_txt = def_df.copy()
+            df_txt['prev'] = df_txt['Constraint'].shift(1)
+            df_txt = df_txt[(df_txt['Constraint'] != df_txt['prev']) & (df_txt['Constraint'] != 'None')]
             
-            # Sort wells by production for consistent stacking
-            sorted_wells = piv_o.sum().sort_values(ascending=True).index.tolist()
-            
-            # Assign colors
-            colors = px.colors.qualitative.Prism  # Robust color palette
-            well_color_map = {w: colors[i % len(colors)] for i, w in enumerate(sorted_wells)}
-
-            # Create Subplots
-            fig = make_subplots(
-                rows=5, cols=1, 
-                shared_xaxes=True,
-                vertical_spacing=0.03,
-                row_heights=[0.2, 0.2, 0.2, 0.15, 0.25],
-                specs=[[{}], [{}], [{}], [{}], [{"secondary_y": True}]],
-                subplot_titles=("Oil Production", "Liquid Production", "Water Production", "Constraints", "Cash Flow")
-            )
-
-            # --- A. PRODUCTION PROFILES (Stacked) ---
-            # Helper to add stack traces
-            def add_stack_traces(piv_df, row_idx, group_name, unit):
-                for w in sorted_wells:
-                    if w in piv_df.columns:
-                        fig.add_trace(go.Scatter(
-                            x=piv_df.index, y=piv_df[w],
-                            mode='lines',
-                            name=w,
-                            stackgroup='one', # This enables stacking
-                            line=dict(width=0.5, color=well_color_map.get(w, 'grey')),
-                            legendgroup=w, # Links legends across plots if we wanted, but keeping separate for clarity usually better
-                            showlegend=(row_idx==1), # Only show legend once
-                            hovertemplate=f"<b>{w}</b><br>%{{y:.0f}} {unit}<extra></extra>"
-                        ), row=row_idx, col=1)
-
-            add_stack_traces(piv_o, 1, 'Oil', 'stb/d')
-            add_stack_traces(piv_l, 2, 'Liq', 'bbl/d')
-            add_stack_traces(piv_w, 3, 'Wat', 'bbl/d')
-
-            # Add Limits
-            fpso = next((n for n in st.session_state['network'] if n['id']=='FPSO'), st.session_state['network'][0])
-            fig.add_hline(y=fpso['lim_oil'], line_dash="dash", line_color="red", annotation_text="Limit", row=1, col=1)
-            fig.add_hline(y=fpso['lim_liq'], line_dash="dash", line_color="blue", annotation_text="Limit", row=2, col=1)
-            fig.add_hline(y=fpso['lim_wat'], line_dash="dash", line_color="cyan", annotation_text="Limit", row=3, col=1)
-
-            # --- B. CONSTRAINTS ---
-            if 'Constraint' in def_df.columns:
-                # Map strings to integers for plotting
-                c_map = {'None':0, 'Oil Processing':1, 'Liquid Handling':2, 'Water Handling':3, 'Network Constraint': 4}
-                def_plot = def_df.copy()
-                def_plot['Year_Rel'] = (def_plot.index - 1) / 12.0
-                def_plot['C_Val'] = def_plot['Constraint'].map(c_map).fillna(0)
-                
-                fig.add_trace(go.Scatter(
-                    x=def_plot['Year_Rel'], y=def_plot['C_Val'],
-                    mode='lines',
-                    line_shape='hv', # Stepped line
-                    name='Bottleneck',
-                    line=dict(color='black', width=1.5),
-                    showlegend=False,
-                    hovertext=def_plot['Constraint']
-                ), row=4, col=1)
-                
-                fig.update_yaxes(
-                    tickvals=[0,1,2,3,4], 
-                    ticktext=['None', 'Oil', 'Liq', 'Wat', 'Net'], 
-                    row=4, col=1
+            for idx, row in df_txt.iterrows():
+                fig_def.add_annotation(
+                    x=idx, y=row['Total_Deferred_Oil'],
+                    text=row['Constraint'],
+                    showarrow=True, arrowhead=1, ax=0, ay=-20
                 )
 
-            # --- C. CASHFLOW ---
-            # Aggregate to Annual for bars (cleaner)
-            cf_yearly = cf_df.groupby((cf_df.index - 1) // 12)[['Revenue_MM', 'Capex_Wells_MM', 'Capex_Facilities_MM', 'NCF_MM']].sum()
-            cf_yearly['Cum'] = cf_yearly['NCF_MM'].cumsum()
-            cf_yearly['Year'] = cf_yearly.index + 0.5 # Center bars
+        fig_def.update_layout(
+            title="Production Deferment (Bottlenecks)",
+            yaxis_title="Deferred Volume",
+            height=300,
+            margin=dict(l=20, r=20, t=30, b=20),
+            hovermode='x unified'
+        )
+        st.plotly_chart(fig_def, use_container_width=True)
+    else:
+        st.success("System is Unconstrained (No Deferment).")
 
-            # Revenue
-            fig.add_trace(go.Bar(
-                x=cf_yearly['Year'], y=cf_yearly['Revenue_MM'],
-                name='Revenue', marker_color='green', opacity=0.4,
-                showlegend=True
-            ), row=5, col=1)
-
-            # Capex (Negative)
-            fig.add_trace(go.Bar(
-                x=cf_yearly['Year'], y=-cf_yearly['Capex_Wells_MM'],
-                name='Well Capex', marker_color='#e74c3c', opacity=0.7,
-                showlegend=True
-            ), row=5, col=1)
-            
-            fig.add_trace(go.Bar(
-                x=cf_yearly['Year'], y=-cf_yearly['Capex_Facilities_MM'],
-                name='Fac Capex', marker_color='#f39c12', opacity=0.7,
-                # Stack on top of Well Capex? Plotly bars overlay by default unless barmode='relative'
-                base=-cf_yearly['Capex_Wells_MM'], # Manual stacking offset
-                showlegend=True
-            ), row=5, col=1)
-
-            # Cum NCF (Secondary Y)
-            fig.add_trace(go.Scatter(
-                x=cf_yearly['Year'], y=cf_yearly['Cum'],
-                mode='lines+markers',
-                name='Cum NCF',
-                line=dict(color='black', width=2),
-                showlegend=True
-            ), row=5, col=1, secondary_y=True)
-
-            # --- LAYOUT TWEAKS ---
-            fig.update_layout(
-                height=1000,
-                hovermode="x unified",
-                barmode='overlay', # Allows manual stacking math for Capex
-                margin=dict(l=20, r=20, t=40, b=20),
-                legend=dict(orientation="v", x=1.01, y=1, xanchor="left", title="Legend")
-            )
-            
-            # Y-Axis Labels
-            fig.update_yaxes(title_text="Oil (stb/d)", row=1, col=1)
-            fig.update_yaxes(title_text="Liq (bbl/d)", row=2, col=1)
-            fig.update_yaxes(title_text="Wat (bbl/d)", row=3, col=1)
-            fig.update_yaxes(title_text="Constraint", row=4, col=1)
-            fig.update_yaxes(title_text="Ann. CF ($MM)", row=5, col=1, secondary_y=False)
-            fig.update_yaxes(title_text="Cum ($MM)", row=5, col=1, secondary_y=True)
-
-            st.plotly_chart(fig, use_container_width=True)
+    # 4. Raw Data Expander (Restored functionality)
+    with st.expander("📄 View Raw Simulation Data"):
+        st.dataframe(res_df)
