@@ -206,7 +206,6 @@ with tab_net:
 
 with tab_sim:
     if not well_data:
-    if not well_data:
         st.warning("No well data loaded. Please check Schedule Profiles and Data Inspector.")
     else:
         # Initialize results container
