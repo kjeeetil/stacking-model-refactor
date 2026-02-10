@@ -101,9 +101,11 @@ with st.sidebar:
                     return cols.index(v) if v in cols else 0
                 n_o = st.selectbox("Oil", cols, index=get_idx('Oil_Rate'), key=f"o_{w_name}")
                 n_w = st.selectbox("Water", cols, index=get_idx('Water_Rate'), key=f"w_{w_name}")
+                n_g = st.selectbox("Gas", cols, index=get_idx('Gas_Rate'), key=f"g_{w_name}")
                 if st.button(f"Apply {w_name}"):
                     st.session_state['col_overrides'][w_name]['Oil_Rate'] = n_o if n_o != "(None)" else None
                     st.session_state['col_overrides'][w_name]['Water_Rate'] = n_w if n_w != "(None)" else None
+                    st.session_state['col_overrides'][w_name]['Gas_Rate'] = n_g if n_g != "(None)" else None
                     st.session_state['data_refresh_id']+=1; st.cache_data.clear(); st.rerun()
 
     with st.expander("📁 Files & Config"):
