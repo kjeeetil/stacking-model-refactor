@@ -102,8 +102,19 @@ with st.sidebar:
                 st.session_state.update(d)
                 if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:
                     st.session_state['cfg_wells'].rename(columns={'Capex ($MM)': 'Capex'}, inplace=True)
+                
+                # Validate Profiles from Config vs Inspector
+                # (Optional: Notification if loaded profiles don't match data)
+                
                 st.session_state['data_refresh_id']+=1; st.rerun()
             else: st.error(err)
+
+    if inspection_report:
+        err_count = sum(1 for v in inspection_report.values() if v['status'] != 'OK')
+        if err_count > 0:
+            st.warning(f"⚠️ {err_count} issues with Well Profiles. Check 'Data Inspector'.")
+            with st.expander("Details", expanded=False):
+                st.write(inspection_report)
 
     # --- UPDATED SCHEDULE BLOCK ---
     with st.expander("📅 Schedule", expanded=True):
