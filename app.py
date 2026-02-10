@@ -211,15 +211,26 @@ with tab_sim:
     if not well_data:
         st.warning("No well data loaded. Please check file mappings and reload.")
     else:
-        with st.spinner("Running simulation..."):
-            res_df, def_df, snap = logic_sim.run_simulation_network(
-                well_data, 
-                active_schedule,
-                st.session_state['network'],
-                duration_years=st.session_state['cfg_econ'].get('cutoff_years', 20),
-                availability=st.session_state['cfg_econ'].get('availability', 1.0)
-            )
-        view_simulation.render(res_df, def_df, snap, st.session_state['network'])
+        # Initialize results container
+        if 'sim_results' not in st.session_state:
+            st.session_state['sim_results'] = None
+
+        # Run Button
+        if st.button("▶️ Run Simulation"):
+            with st.spinner("Running simulation..."):
+                res_df, def_df, snap = logic_sim.run_simulation_network(
+                    well_data, 
+                    active_schedule,
+                    st.session_state['network'],
+                    duration_years=st.session_state['cfg_econ'].get('cutoff_years', 20),
+                    availability=st.session_state['cfg_econ'].get('availability', 1.0)
+                )
+                st.session_state['sim_results'] = (res_df, def_df, snap)
+        
+        # Render if results exist
+        if st.session_state['sim_results']:
+            res_df, def_df, snap = st.session_state['sim_results']
+            view_simulation.render(res_df, def_df, snap, st.session_state['network'])
 
 with tab_sens:
     view_scenarios.render(well_data, active_schedule)
