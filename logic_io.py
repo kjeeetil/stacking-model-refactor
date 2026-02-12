@@ -196,7 +196,8 @@ def load_config_file(uploaded_file):
                 for _, row in prof_df.iterrows():
                     pname = str(row.get('Profile', '')).strip()
                     if pname and pname.lower() != 'nan':
-                        pmap[pname] = {
+                        # Temp config dict
+                        this_config = {
                             'Date': row.get('Date') if pd.notna(row.get('Date')) else None,
                             'Oil': row.get('Oil') if pd.notna(row.get('Oil')) else None,
                             'Water': row.get('Water') if pd.notna(row.get('Water')) else None,
@@ -208,7 +209,9 @@ def load_config_file(uploaded_file):
                         }
                         
                         # Attempt to load external file if specified
-                        src_file = pmap[pname]['Source_File']
+                        src_file = this_config['Source_File']
+                        load_success = True
+                        
                         if src_file and isinstance(src_file, str) and src_file.strip():
                             try:
                                 fpath = src_file
@@ -228,11 +231,18 @@ def load_config_file(uploaded_file):
                                         loaded_data[pname] = loaded_df
                                     except Exception as e:
                                          data['load_errors'].append(f"Error reading external file '{fpath}' (Sheet: {sheet_name}) for Profile '{pname}': {str(e)}")
+                                         load_success = False
                                 else:
                                     data['load_errors'].append(f"External file not found for Profile '{pname}': {fpath}")
+                                    load_success = False
 
                             except Exception as e:
                                 data['load_errors'].append(f"Unexpected error loading external file '{src_file}' for Profile '{pname}': {str(e)}")
+                                load_success = False
+                        
+                        # Add to map ONLY if load was successful (or no external file required)
+                        if load_success:
+                            pmap[pname] = this_config
 
                 if pmap: data['inspector_column_map'] = pmap
                 if loaded_data: data['inspector_loaded_data'] = loaded_data
