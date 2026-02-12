@@ -2,6 +2,8 @@ import pandas as pd # type: ignore
 import io
 import os
 import numpy as np # type: ignore
+import concurrent.futures
+from threading import Lock
 import re
 from typing import Any, Dict
 
@@ -202,10 +204,14 @@ def load_config_file(uploaded_file):
                 pmap = {}
                 loaded_data = {} # New: Store loaded dataframes
                 
+                # First Pass: Collect Unique Sources
+                unique_sources = {} # (fpath, sheet_name) -> source_key
+                profile_configs = {} # pname -> config_dict
+                
                 for _, row in prof_df.iterrows():
                     pname = str(row.get('Profile', '')).strip()
                     if pname and pname.lower() != 'nan':
-                        # Temp config dict
+                        # Config dict
                         this_config = {
                             'Date': row.get('Date') if pd.notna(row.get('Date')) else None,
                             'Date_Format': str(row.get('Date_Format', '')).strip() if pd.notna(row.get('Date_Format')) else None,
@@ -219,49 +225,146 @@ def load_config_file(uploaded_file):
                             'Source_File': str(row.get('Source_File', '')).strip() if pd.notna(row.get('Source_File')) else None
                         }
                         
-                        # Attempt to load external file if specified
-                        src_file = this_config['Source_File']
-                        load_success = True
+                        profile_configs[pname] = this_config
                         
+                        # Identify source
+                        src_file = this_config['Source_File']
                         if src_file and isinstance(src_file, str) and src_file.strip():
-                            try:
-                                fpath = src_file
-                                sheet_name = 0 # Default to first sheet
-                                
-                                # Priority 1: Explicit Sheet Column
-                                if this_config.get('Sheet'):
-                                    sheet_name = this_config['Sheet']
-                                    # Handle numeric sheet names (files sometimes store them as float/int)
-                                    if str(sheet_name).replace('.0', '').isdigit():
-                                         sheet_name = int(float(str(sheet_name)))
-                                         
-                                # Priority 2: Pipe separator in Source_File (Retro-compatibility)
-                                elif '|' in fpath:
-                                    parts = fpath.split('|')
-                                    fpath = parts[0].strip()
-                                    if len(parts) > 1:
-                                        sheet_name = parts[1].strip()
-                                    
-                                if os.path.exists(fpath):
-                                    try:
-                                        loaded_df = pd.read_excel(fpath, sheet_name=sheet_name)
-                                        # Normalize columns
-                                        loaded_df.columns = loaded_df.columns.astype(str).str.strip()
-                                        loaded_data[pname] = loaded_df
-                                    except Exception as e:
-                                         data['load_errors'].append(f"Error reading external file '{fpath}' (Sheet: {sheet_name}) for Profile '{pname}': {str(e)}")
-                                         load_success = False
-                                else:
-                                    data['load_errors'].append(f"External file not found for Profile '{pname}': {fpath}")
-                                    load_success = False
+                            fpath = src_file
+                            sheet_name = 0
+                            
+                            # Priority 1: Explicit Sheet Column
+                            if this_config.get('Sheet'):
+                                sheet_name = this_config['Sheet']
+                                if str(sheet_name).replace('.0', '').isdigit():
+                                     sheet_name = int(float(str(sheet_name)))
+                                     
+                            # Priority 2: Pipe separator (Legacy)
+                            elif '|' in fpath:
+                                parts = fpath.split('|')
+                                fpath = parts[0].strip()
+                                if len(parts) > 1:
+                                    sheet_name = parts[1].strip()
+                            
+                            # Add to unique sources if not already there
+                            source_key = (fpath, sheet_name)
+                            unique_sources[source_key] = True
 
+                # Parallel Load of Unique Sources
+                source_cache = {}
+                load_lock = Lock()
+                
+                def load_source(key):
+                    fpath, sheet_name = key
+                    try:
+                        if os.path.exists(fpath):
+                            df = pd.read_excel(fpath, sheet_name=sheet_name)
+                            # Normalize columns immediately to avoid issues later
+                            df.columns = df.columns.astype(str).str.strip()
+                            return key, df, None
+                        else:
+                            return key, None, f"File not found: {fpath}"
+                    except Exception as e:
+                        return key, None, str(e)
+
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    futures = [executor.submit(load_source, k) for k in unique_sources.keys()]
+                    for future in concurrent.futures.as_completed(futures):
+                        key, df, err = future.result()
+                        if df is not None:
+                            with load_lock:
+                                source_cache[key] = df
+                        elif err:
+                            # We'll log this error when processing the specific profile that requested it
+                            with load_lock:
+                                source_cache[key] = {'error': err}
+
+                # Second Pass: Process Profiles
+                for pname, cfg in profile_configs.items():
+                    load_success = True
+                    src_file = cfg['Source_File']
+                    
+                    # Resolve source key again (duplicated logic, but safe)
+                    if src_file and isinstance(src_file, str) and src_file.strip():
+                        fpath = src_file
+                        sheet_name = 0
+                        if cfg.get('Sheet'):
+                            sheet_name = cfg['Sheet']
+                            if str(sheet_name).replace('.0', '').isdigit(): sheet_name = int(float(str(sheet_name)))
+                        elif '|' in fpath:
+                            parts = fpath.split('|')
+                            fpath = parts[0].strip()
+                            if len(parts) > 1: sheet_name = parts[1].strip()
+                            
+                        source_key = (fpath, sheet_name)
+                        
+                        # Retrieve from cache
+                        cached_item = source_cache.get(source_key)
+                        
+                        if isinstance(cached_item, pd.DataFrame):
+                            try:
+                                # Apply configurations and Resample to Monthly
+                                raw_df = cached_item.copy()
+                                
+                                # Skip Rows
+                                skip = cfg.get('Skip', 0)
+                                if skip > 0: raw_df = raw_df.iloc[skip:]
+                                
+                                # Parse Date
+                                d_col = cfg.get('Date')
+                                d_fmt = cfg.get('Date_Format')
+                                
+                                if d_col and d_col in raw_df.columns:
+                                    if d_fmt:
+                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], format=d_fmt, errors='coerce')
+                                    else:
+                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], errors='coerce')
+                                else:
+                                    # Fallback index? No, must have date col for resampling
+                                    if d_col == "(Index)":
+                                         raw_df['Unified_Date'] = raw_df.index
+                                    else:
+                                         raise ValueError(f"Date column '{d_col}' not found.")
+
+                                # Drop invalid dates
+                                raw_df = raw_df.dropna(subset=['Unified_Date'])
+                                
+                                # Resample to Monthly (MS - Month Start)
+                                raw_df.set_index('Unified_Date', inplace=True)
+                                
+                                # Select columns to resample
+                                target_cols = {}
+                                if cfg.get('Oil') in raw_df.columns: target_cols['Oil'] = cfg['Oil']
+                                if cfg.get('Gas') in raw_df.columns: target_cols['Gas'] = cfg['Gas']
+                                if cfg.get('Water') in raw_df.columns: target_cols['Water'] = cfg['Water']
+                                
+                                # Rename for resampling
+                                rename_map = {v: k for k, v in target_cols.items()}
+                                subset = raw_df[list(target_cols.values())].rename(columns=rename_map)
+                                
+                                # Numeric conversion
+                                for c in subset.columns: subset[c] = pd.to_numeric(subset[c], errors='coerce').fillna(0)
+                                
+                                # Resample Logic: Mean rate for the month
+                                monthly_df = subset.resample('MS').mean().fillna(0).reset_index()
+                                
+                                # Store optimized data
+                                loaded_data[pname] = monthly_df
+                                
                             except Exception as e:
-                                data['load_errors'].append(f"Unexpected error loading external file '{src_file}' for Profile '{pname}': {str(e)}")
+                                data['load_errors'].append(f"Error processing profile '{pname}': {str(e)}")
                                 load_success = False
                         
-                        # Add to map ONLY if load was successful (or no external file required)
-                        if load_success:
-                            pmap[pname] = this_config
+                        elif isinstance(cached_item, dict) and 'error' in cached_item:
+                             data['load_errors'].append(f"Source loading error for '{pname}': {cached_item['error']}")
+                             load_success = False
+                        else:
+                             data['load_errors'].append(f"Source not found in cache for '{pname}'")
+                             load_success = False
+                    
+                    # If valid (or no external file needed), add to map
+                    if load_success:
+                        pmap[pname] = cfg
 
                 if pmap: data['inspector_column_map'] = pmap
                 if loaded_data: data['inspector_loaded_data'] = loaded_data

@@ -16,6 +16,5 @@
 !view_topology.py
 !view_inspector.py
 
-
 # 4. Whitelist the gitignore file itself
 !.gitignore
