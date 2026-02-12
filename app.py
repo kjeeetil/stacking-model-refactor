@@ -248,7 +248,7 @@ with tab_sim:
         # Render if results exist
         if st.session_state['sim_results']:
             res_df, def_df, snap = st.session_state['sim_results']
-            view_simulation.render(res_df, def_df, snap, st.session_state['network'])
+            view_simulation.render(res_df, def_df, snap, st.session_state['network'], well_data)
 
 with tab_sens:
     view_scenarios.render(well_data, active_schedule)

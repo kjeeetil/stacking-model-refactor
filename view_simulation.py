@@ -4,7 +4,7 @@ import plotly.colors as pc
 import pandas as pd
 import numpy as np
 
-def render(res_df, def_df, snap, network_config):
+def render(res_df, def_df, snap, network_config, well_data=None):
     """
     Renders the main simulation dashboard:
     - 4 Stacked Area Plots (Oil, Liquid, Water, Gas) with Limit Lines.
@@ -190,11 +190,29 @@ def render(res_df, def_df, snap, network_config):
             cum_oil = oil.sum() * 30.44 / 1e6
             cum_gas = w_runs['Actual_Gas'].sum() * 30.44 / 1e6 if 'Actual_Gas' in w_runs.columns else 0.0
             
+            # Input Cumulative (Reference)
+            inp_oil, inp_gas = 0.0, 0.0
+            if well_data and str(w) in well_data:
+                wd = well_data[str(w)]
+                # wd is normalized rates (daily), resampled to monthly during load? 
+                # logic_sim receives daily rates. 
+                # Let's check logic_io again. load_config_file resamples to MS (Monthly).
+                # So well_data has monthly rows.
+                if 'Oil_Rate' in wd.columns:
+                    inp_oil = wd['Oil_Rate'].sum() * 30.44 / 1e6
+                if 'Gas_Rate' in wd.columns:
+                    inp_gas = wd['Gas_Rate'].sum() * 30.44 / 1e6
+
             # Layout
             c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 2, 2])
             
             c1.markdown(f"**{w}**")
-            c2.markdown(f"🛢️ {cum_oil:.2f} MM\n\n💨 {cum_gas:.2f} Bcf") # Simple stats
+            # c2.markdown(f"🛢️ {cum_oil:.2f} MM\n\n💨 {cum_gas:.2f} Bcf") 
+            c2.markdown(f"""
+            🛢️ **{cum_oil:.2f}** / {inp_oil:.2f} MM
+            
+            💨 **{cum_gas:.2f}** / {inp_gas:.2f} Bcf
+            """)
             
             # Helper for mini-plot
             def make_spark(x_data, y_data, color, title):
