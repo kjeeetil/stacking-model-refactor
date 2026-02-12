@@ -54,6 +54,14 @@ def normalize_profile(df, map_cfg):
     g_factor = GAS_FACTORS.get(g_unit, 1.0)    # To mcf/d
 
     temp = df.copy()
+    
+    # 0. Check if already normalized (Optimization path)
+    if 'Unified_Date' in temp.columns:
+        # Ensure all required columns exist
+        for c in ['Unified_Oil', 'Unified_Water', 'Unified_Gas']:
+            if c not in temp.columns: temp[c] = 0.0
+        return temp
+
     if skip_n > 0: temp = temp.iloc[skip_n:]
     
     # 1. Date Handling

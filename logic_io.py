@@ -7,6 +7,20 @@ from threading import Lock
 import re
 from typing import Any, Dict
 
+# Constants
+LIQUID_FACTORS = {
+    'stb/d': 1.0,
+    'k bbl/d': 1000.0,
+    'sm3/d': 6.2898,   # 1 sm3 = 6.2898 bbl
+    'M sm3/d': 6289.8
+}
+
+GAS_FACTORS = {
+    'mcf/d': 1.0,
+    'mmscf/d': 1000.0,
+    'sm3/d': 0.035315, # 1 sm3 = 0.0353 mcf
+    'M sm3/d': 35.315
+}
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
@@ -44,6 +58,25 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                 # NORMALIZE
                 # -------------------------------------------------
                 temp = raw_df.copy()
+                
+                # Check for Pre-Normalized Data (Optimization)
+                if 'Unified_Date' in temp.columns:
+                    if 'Unified_Oil' in temp.columns: temp['Oil_Rate'] = temp['Unified_Oil']
+                    else: temp['Oil_Rate'] = 0.0
+                    
+                    if 'Unified_Water' in temp.columns: temp['Water_Rate'] = temp['Unified_Water']
+                    else: temp['Water_Rate'] = 0.0
+                    
+                    if 'Unified_Gas' in temp.columns: temp['Gas_Rate'] = temp['Unified_Gas']
+                    else: temp['Gas_Rate'] = 0.0
+                    
+                    temp['Liquid_Rate'] = temp['Oil_Rate'] + temp['Water_Rate']
+                    
+                    final_df = temp.dropna(subset=['Unified_Date']).sort_values('Unified_Date').fillna(0)
+                    well_data[w_name] = final_df
+                    report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(final_df)}
+                    continue
+
                 skip = cfg.get('Skip', 0)
                 if skip > 0: temp = temp.iloc[skip:]
                 
@@ -332,21 +365,43 @@ def load_config_file(uploaded_file):
                                 # Resample to Monthly (MS - Month Start)
                                 raw_df.set_index('Unified_Date', inplace=True)
                                 
-                                # Select columns to resample
-                                target_cols = {}
-                                if cfg.get('Oil') in raw_df.columns: target_cols['Oil'] = cfg['Oil']
-                                if cfg.get('Gas') in raw_df.columns: target_cols['Gas'] = cfg['Gas']
-                                if cfg.get('Water') in raw_df.columns: target_cols['Water'] = cfg['Water']
+                                # Unit Factors
+                                l_unit = cfg.get('Liquid_Unit', 'stb/d')
+                                g_unit = cfg.get('Gas_Unit', 'mcf/d')
+                                l_factor = LIQUID_FACTORS.get(l_unit, 1.0)
+                                g_factor = GAS_FACTORS.get(g_unit, 1.0)
                                 
-                                # Rename for resampling
-                                rename_map = {v: k for k, v in target_cols.items()}
-                                subset = raw_df[list(target_cols.values())].rename(columns=rename_map)
+                                # Process Columns (Convert & Rename)
+                                value_cols = []
                                 
-                                # Numeric conversion
-                                for c in subset.columns: subset[c] = pd.to_numeric(subset[c], errors='coerce').fillna(0)
+                                # Oil
+                                if cfg.get('Oil') and cfg['Oil'] in raw_df.columns:
+                                    raw_df['Unified_Oil'] = pd.to_numeric(raw_df[cfg['Oil']], errors='coerce').fillna(0) * l_factor
+                                    value_cols.append('Unified_Oil')
+                                else:
+                                    raw_df['Unified_Oil'] = 0.0 # Ensure column exists
+                                    
+                                # Water
+                                if cfg.get('Water') and cfg['Water'] in raw_df.columns:
+                                    raw_df['Unified_Water'] = pd.to_numeric(raw_df[cfg['Water']], errors='coerce').fillna(0) * l_factor
+                                    value_cols.append('Unified_Water')
+                                else:
+                                    raw_df['Unified_Water'] = 0.0
+
+                                # Gas
+                                if cfg.get('Gas') and cfg['Gas'] in raw_df.columns:
+                                    raw_df['Unified_Gas'] = pd.to_numeric(raw_df[cfg['Gas']], errors='coerce').fillna(0) * g_factor
+                                    value_cols.append('Unified_Gas')
+                                else:
+                                    raw_df['Unified_Gas'] = 0.0
+
+                                # Resample to Monthly (MS - Month Start)
+                                raw_df.set_index('Unified_Date', inplace=True)
                                 
                                 # Resample Logic: Mean rate for the month
-                                monthly_df = subset.resample('MS').mean().fillna(0).reset_index()
+                                # Ensure we only resample the Unified columns we care about
+                                cols_to_resample = ['Unified_Oil', 'Unified_Water', 'Unified_Gas']
+                                monthly_df = raw_df[cols_to_resample].resample('MS').mean().fillna(0).reset_index()
                                 
                                 # Store optimized data
                                 loaded_data[pname] = monthly_df
