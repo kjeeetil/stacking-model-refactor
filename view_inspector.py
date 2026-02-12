@@ -12,7 +12,8 @@ LIQUID_FACTORS = {
     'stb/d': 1.0,
     'k bbl/d': 1000.0,
     'sm3/d': 6.2898,   # 1 sm3 = 6.2898 bbl
-    'M sm3/d': 6289.8
+    'M sm3/d': 6289.8,
+    'kSm3/d': 6289.8   # Alias for M sm3/d
 }
 
 # Gas Factors (Base: mcf/d)
@@ -20,7 +21,8 @@ GAS_FACTORS = {
     'mcf/d': 1.0,
     'mmscf/d': 1000.0,
     'sm3/d': 0.035315, # 1 sm3 = 0.0353 mcf
-    'M sm3/d': 35.315
+    'M sm3/d': 35.315,
+    'kSm3/d': 35.315   # Alias for M sm3/d
 }
 
 # ==============================================================================
