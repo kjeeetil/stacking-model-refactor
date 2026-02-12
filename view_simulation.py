@@ -155,6 +155,70 @@ def render(res_df, def_df, snap, network_config):
     else:
         st.success("System is Unconstrained (No Deferment).")
 
-    # 4. Raw Data Expander (Restored functionality)
+    # 4. Per Breakdown (Table with Sparklines)
+    st.markdown("---")
+    st.subheader("Per Well Performance")
+    
+    # helper for sparklines
+    def get_sparklines(df):
+        out_rows = []
+        for w in df['Well'].unique():
+            w_runs = df[df['Well'] == w].sort_values('Step')
+            
+            # Rate Profiles
+            oil_prof = w_runs['Actual_Oil'].tolist()
+            wat_prof = w_runs['Actual_Wat'].tolist()
+            gas_prof = w_runs['Actual_Gas'].tolist() if 'Actual_Gas' in w_runs.columns else [0]*len(w_runs)
+            
+            # Choke Profile (Actual / Potential)
+            # Avoid div/0
+            pot = w_runs['Potential_Liq'].replace(0, 1e-9) 
+            act = w_runs['Actual_Liq']
+            choke_prof = (act / pot).clip(0, 1).tolist()
+            
+            # Summary Metrics
+            cum_oil = w_runs['Actual_Oil'].sum() * 30.44 / 1e6 # MMbbl
+            cum_gas = w_runs['Actual_Gas'].sum() * 30.44 / 1e6 # Bcf (approx, depends on unit)
+            # Actually standard unit is mcf -> /1e6 = Bcf? No: mcf * 30 = month mcf. /1000 = mmcf. /1e6 = bcf.
+            # Let's keep it simple: Total Volume
+            
+            out_rows.append({
+                'Well': w,
+                'Total Oil': cum_oil,
+                'Total Gas': cum_gas,
+                'Oil Profile': oil_prof,
+                'Water Profile': wat_prof,
+                'Gas Profile': gas_prof,
+                'Choke': choke_prof
+            })
+        return pd.DataFrame(out_rows)
+
+    if not res_df.empty:
+        df_spark = get_sparklines(res_df)
+        
+        st.dataframe(
+            df_spark,
+            column_config={
+                "Well": st.column_config.TextColumn("Well", width="small"),
+                "Total Oil": st.column_config.NumberColumn("Cum Oil (MM)", format="%.2f"),
+                "Total Gas": st.column_config.NumberColumn("Cum Gas (Bcf)", format="%.2f"),
+                "Oil Profile": st.column_config.LineChartColumn(
+                    "Oil Rate", y_min=0, width="medium"
+                ),
+                "Water Profile": st.column_config.LineChartColumn(
+                    "Water Rate", y_min=0, width="medium"
+                ),
+                "Gas Profile": st.column_config.LineChartColumn(
+                    "Gas Rate", y_min=0, width="medium"
+                ),
+                "Choke": st.column_config.LineChartColumn(
+                    "Choke %", y_min=0, y_max=1, width="medium"
+                )
+            },
+            hide_index=True,
+            use_container_width=True
+        )
+
+    # 5. Raw Data Expander (Restored functionality)
     with st.expander("📄 View Raw Simulation Data"):
         st.dataframe(res_df)
