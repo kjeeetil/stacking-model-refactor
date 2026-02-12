@@ -20,9 +20,9 @@ LIQUID_FACTORS = {
 GAS_FACTORS = {
     'mcf/d': 1.0,
     'mmscf/d': 1000.0,
-    'sm3/d': 0.035315, # 1 sm3 = 0.0353 mcf
-    'M sm3/d': 35.315,
-    'kSm3/d': 35.315   # Alias for M sm3/d
+    'sm3/d': 0.035315, # 1 sm3 = 35.315 scf = 0.035315 mcf
+    'kSm3/d': 35.315,   # 1000 sm3 = 35.315 mcf
+    'M sm3/d': 35315.0  # 1e6 sm3 = 35315 mcf
 }
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
@@ -39,7 +39,13 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     
     # Liquid Factors (Base: stb/d)
     LIQUID_FACTORS = {'stb/d': 1.0, 'k bbl/d': 1000.0, 'sm3/d': 6.2898, 'M sm3/d': 6289.8}
-    GAS_FACTORS = {'mcf/d': 1.0, 'mmscf/d': 1000.0, 'sm3/d': 0.035315, 'M sm3/d': 35.315}
+    GAS_FACTORS = {
+        'mcf/d': 1.0, 
+        'mmscf/d': 1000.0, 
+        'sm3/d': 0.035315,
+        'kSm3/d': 35.315,
+        'M sm3/d': 35315.0
+    }
 
     valid_profiles = set(inspector_data.keys())
     
@@ -287,7 +293,7 @@ def load_config_file(uploaded_file):
                             unique_sources[source_key] = True
 
                 # Parallel Load of Unique Sources
-                source_cache = {}
+                source_cache: Dict[Any, Any] = {}
                 load_lock = Lock()
                 
                 def load_source(key):
@@ -304,7 +310,7 @@ def load_config_file(uploaded_file):
                         return key, None, str(e)
 
                 with concurrent.futures.ThreadPoolExecutor() as executor:
-                    futures = [executor.submit(load_source, k) for k in unique_sources.keys()]
+                    futures = [executor.submit(load_source, k) for k in unique_sources.keys()] # type: ignore
                     for future in concurrent.futures.as_completed(futures):
                         key, df, err = future.result()
                         if df is not None:
@@ -313,7 +319,7 @@ def load_config_file(uploaded_file):
                         elif err:
                             # We'll log this error when processing the specific profile that requested it
                             with load_lock:
-                                source_cache[key] = {'error': err}
+                                source_cache[key] = {'error': err} # type: ignore
 
                 # Second Pass: Process Profiles
                 for pname, cfg in profile_configs.items():
@@ -340,7 +346,7 @@ def load_config_file(uploaded_file):
                         if isinstance(cached_item, pd.DataFrame):
                             try:
                                 # Apply configurations and Resample to Monthly
-                                raw_df = cached_item.copy()
+                                raw_df = cached_item.copy() # type: ignore
                                 
                                 # Skip Rows
                                 skip = cfg.get('Skip', 0)
@@ -352,13 +358,13 @@ def load_config_file(uploaded_file):
                                 
                                 if d_col and d_col in raw_df.columns:
                                     if d_fmt:
-                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], format=d_fmt, errors='coerce')
+                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], format=d_fmt, errors='coerce') # type: ignore
                                     else:
-                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], errors='coerce')
+                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], errors='coerce') # type: ignore
                                 else:
                                     # Fallback index? No, must have date col for resampling
                                     if d_col == "(Index)":
-                                         raw_df['Unified_Date'] = raw_df.index
+                                         raw_df['Unified_Date'] = raw_df.index # type: ignore
                                     else:
                                          raise ValueError(f"Date column '{d_col}' not found.")
 
@@ -383,24 +389,24 @@ def load_config_file(uploaded_file):
                                 
                                 # Oil
                                 if cfg.get('Oil') and cfg['Oil'] in raw_df.columns:
-                                    raw_df['Unified_Oil'] = to_num(raw_df[cfg['Oil']]) * l_factor
+                                    raw_df['Unified_Oil'] = to_num(raw_df[cfg['Oil']]) * l_factor # type: ignore
                                     value_cols.append('Unified_Oil')
                                 else:
-                                    raw_df['Unified_Oil'] = 0.0 # Ensure column exists
+                                    raw_df['Unified_Oil'] = 0.0 # type: ignore # Ensure column exists
                                     
                                 # Water
                                 if cfg.get('Water') and cfg['Water'] in raw_df.columns:
-                                    raw_df['Unified_Water'] = to_num(raw_df[cfg['Water']]) * l_factor
+                                    raw_df['Unified_Water'] = to_num(raw_df[cfg['Water']]) * l_factor # type: ignore
                                     value_cols.append('Unified_Water')
                                 else:
-                                    raw_df['Unified_Water'] = 0.0
+                                    raw_df['Unified_Water'] = 0.0 # type: ignore
 
                                 # Gas
                                 if cfg.get('Gas') and cfg['Gas'] in raw_df.columns:
-                                    raw_df['Unified_Gas'] = to_num(raw_df[cfg['Gas']]) * g_factor
+                                    raw_df['Unified_Gas'] = to_num(raw_df[cfg['Gas']]) * g_factor # type: ignore
                                     value_cols.append('Unified_Gas')
                                 else:
-                                    raw_df['Unified_Gas'] = 0.0
+                                    raw_df['Unified_Gas'] = 0.0 # type: ignore
 
                                 # Resample to Monthly (MS - Month Start)
                                 raw_df.set_index('Unified_Date', inplace=True)

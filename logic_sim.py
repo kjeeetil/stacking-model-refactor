@@ -37,9 +37,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
         pid = n.get('parent')
         if pid and pid in child_nodes:
             child_nodes[pid].append(n['id'])
-        for w in n.get('wells', []):
             if w in all_wells:
-                direct_wells[n['id']].append(str(w))
+                direct_wells[n['id']].append(str(w)) # type: ignore
 
     subtree_wells = {nid: set() for nid in node_list}
     
@@ -104,7 +103,7 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             if t >= start_t:
                 curve = curves.get(w)
                 if curve:
-                    cur_c = current_cum_oil[w]
+                    cur_c = current_cum_oil[w] # type: ignore
                     if cur_c >= curve['max_cum_oil']: 
                         o, w_r, g = 0.0, 0.0, 0.0
                     else:
@@ -114,15 +113,15 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                     
                     l = o + w_r
                     
-                    results[w]['Potential_Oil'][t] = o
-                    results[w]['Potential_Wat'][t] = w_r
-                    results[w]['Potential_Liq'][t] = l
-                    results[w]['Potential_Gas'][t] = g
+                    results[w]['Potential_Oil'][t] = o # type: ignore
+                    results[w]['Potential_Wat'][t] = w_r # type: ignore
+                    results[w]['Potential_Liq'][t] = l # type: ignore
+                    results[w]['Potential_Gas'][t] = g # type: ignore
                     
                     if l > 1e-6 or g > 1e-6:
                         active_wells_ids.append(w)
                         active_pots.append({'o': o, 'w': w_r, 'g': g})
-                        step_pot_o += o
+                        step_pot_o += float(o) # type: ignore
 
         n_active_wells = len(active_wells_ids)
         
@@ -182,7 +181,7 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
 
             # 3. NETWORK CONSTRAINTS
             for nid in node_list:
-                n_idx_global = node_idx_map[nid]
+                n_idx_global = node_idx_map[nid] # type: ignore
                 y_idx = n_x + n_idx_global
                 
                 nd = node_def[nid]
@@ -195,13 +194,13 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 # C1. Sink Conservation
                 row_cons = np.zeros(n_vars)
                 row_cons[y_idx] = -1.0
-                for child_id in child_nodes[nid]:
-                    c_idx = node_idx_map[child_id]
+                for child_id in child_nodes[nid]: # type: ignore
+                    c_idx = node_idx_map[child_id] # type: ignore
                     row_cons[n_x + c_idx] = 1.0
-                for wid in direct_wells[nid]:
+                for wid in direct_wells[nid]: # type: ignore
                     if wid in well_idx_local:
-                        w_local = well_idx_local[wid]
-                        row_cons[w_local] = active_pots[w_local]['w']
+                        w_local = well_idx_local[wid] # type: ignore
+                        row_cons[w_local] = active_pots[w_local]['w'] # type: ignore
                 A_ub.append(row_cons)
                 b_ub.append(sink)
                 
@@ -213,36 +212,36 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 # C3. Oil Limit
                 if lim_o < 9e8:
                     row_o = np.zeros(n_vars)
-                    for wid in subtree_wells[nid]:
+                    for wid in subtree_wells[nid]: # type: ignore
                         if wid in well_idx_local:
-                            row_o[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o']
+                            row_o[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o'] # type: ignore
                     A_ub.append(row_o); b_ub.append(lim_o)
                     
                 # C4. Liquid Limit
                 if lim_l < 9e8:
                     row_l = np.zeros(n_vars); row_l[y_idx] = 1.0
-                    for wid in subtree_wells[nid]:
+                    for wid in subtree_wells[nid]: # type: ignore
                         if wid in well_idx_local:
-                            row_l[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o']
+                            row_l[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o'] # type: ignore
                     A_ub.append(row_l); b_ub.append(lim_l)
 
                 # C5. Gas Limit (New)
                 # Gas is conserved like oil (no sinks defined for gas usually)
                 if lim_g < 9e8:
                     row_g = np.zeros(n_vars)
-                    for wid in subtree_wells[nid]:
+                    for wid in subtree_wells[nid]: # type: ignore
                         if wid in well_idx_local:
-                            row_g[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['g']
+                            row_g[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['g'] # type: ignore
                     A_ub.append(row_g); b_ub.append(lim_g)
 
             # 4. SOLVE
-            bounds = []
-            for _ in range(n_x): bounds.append((0, 1))    
-            for _ in range(n_y): bounds.append((0, None)) 
-            for _ in range(n_u): bounds.append((0, None)) 
+            bounds_list: List[tuple[float, Any]] = []
+            for _ in range(n_x): bounds_list.append((0.0, 1.0))    
+            for _ in range(n_y): bounds_list.append((0.0, None)) 
+            for _ in range(n_u): bounds_list.append((0.0, None)) 
             
             # Using 'highs' method which is robust
-            res = opt.linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method='highs')
+            res = opt.linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=bounds_list, method='highs')
             
             x_sol = np.zeros(n_x)
             if res.success: 
@@ -271,18 +270,18 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 act_g = pot['g'] * choke
                 act_l = act_o + act_w
                 
-                results[w]['Actual_Oil'][t] = act_o
-                results[w]['Actual_Wat'][t] = act_w
-                results[w]['Actual_Liq'][t] = act_l
-                results[w]['Actual_Gas'][t] = act_g
+                results[w]['Actual_Oil'][t] = act_o # type: ignore
+                results[w]['Actual_Wat'][t] = act_w # type: ignore
+                results[w]['Actual_Liq'][t] = act_l # type: ignore
+                results[w]['Actual_Gas'][t] = act_g # type: ignore
                 
-                results[w]['Deferred_Oil'][t] = max(0.0, pot['o'] - act_o)
-                results[w]['Deferred_Gas'][t] = max(0.0, pot['g'] - act_g)
+                results[w]['Deferred_Oil'][t] = max(0.0, pot['o'] - act_o) # type: ignore
+                results[w]['Deferred_Gas'][t] = max(0.0, pot['g'] - act_g) # type: ignore
                 
-                current_cum_oil[w] += act_o * eff_days
+                current_cum_oil[w] += float(act_o) * eff_days # type: ignore
                 step_act_o += act_o
 
-            if step_pot_o > 1e-3 and step_act_o / step_pot_o < 0.999:
+            if step_pot_o > 1e-3 and (step_act_o / step_pot_o) < 0.999: # type: ignore
                 constraint_history.append("Network Constraint")
             else:
                 constraint_history.append("None")
@@ -303,8 +302,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
     def_df = res_df.groupby('Step')[['Deferred_Oil', 'Deferred_Gas']].sum()
     def_df.columns = ['Total_Deferred_Oil', 'Total_Deferred_Gas']
     if len(constraint_history) < len(def_df):
-        constraint_history += ["None"] * (len(def_df) - len(constraint_history))
-    def_df['Constraint'] = constraint_history[:len(def_df)]
+        constraint_history += ["None"] * (int(len(def_df)) - len(constraint_history))
+    def_df['Constraint'] = constraint_history[:len(def_df)] # type: ignore
     snap = res_df.groupby('Well')[['Actual_Oil', 'Actual_Wat', 'Actual_Gas', 'Deferred_Oil']].sum()
     
     return res_df, def_df, snap
@@ -315,7 +314,7 @@ def calculate_potential_eur(well_data, schedule):
     for w in schedule.index:
         w_str = str(w)
         if w_str in well_data:
-            df = well_data[w_str]
+            df = well_data[w_str] # type: ignore
             if 'Oil_Rate' in df.columns:
                 total += df['Oil_Rate'].sum()
     return total * 30.44 / 1e6

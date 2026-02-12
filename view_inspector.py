@@ -20,9 +20,9 @@ LIQUID_FACTORS = {
 GAS_FACTORS = {
     'mcf/d': 1.0,
     'mmscf/d': 1000.0,
-    'sm3/d': 0.035315, # 1 sm3 = 0.0353 mcf
-    'M sm3/d': 35.315,
-    'kSm3/d': 35.315   # Alias for M sm3/d
+    'sm3/d': 0.035315, # 1 sm3 = 35.315 scf = 0.035315 mcf
+    'kSm3/d': 35.315,   # 1000 sm3 = 35.315 mcf
+    'M sm3/d': 35315.0  # 1e6 sm3 = 35315 mcf
 }
 
 # ==============================================================================
@@ -425,10 +425,37 @@ def render():
             with col_R:
                 if sel_prof:
                     st.subheader(f"Preview: {sel_prof}")
+                    
+                    # --- RAW DATA PLOTTER (New Request) ---
+                    st.caption("Raw Data Plot")
+                    try:
+                        # Extract raw columns based on mapping
+                        raw_plot_cols = []
+                        if curr_map.get('Oil') and curr_map['Oil'] in df_raw.columns: raw_plot_cols.append(curr_map['Oil'])
+                        if curr_map.get('Water') and curr_map['Water'] in df_raw.columns: raw_plot_cols.append(curr_map['Water'])
+                        if curr_map.get('Gas') and curr_map['Gas'] in df_raw.columns: raw_plot_cols.append(curr_map['Gas'])
+                        
+                        if raw_plot_cols:
+                            # Use Date column for X-axis
+                            x_col = curr_map.get('Date')
+                            if x_col == "(Index)":
+                                x_axis = df_raw.index
+                            elif x_col in df_raw.columns:
+                                x_axis = df_raw[x_col]
+                            else:
+                                x_axis = df_raw.index
+                                
+                            fig_raw = px.line(df_raw, x=x_axis, y=raw_plot_cols, title=f"Raw Data: {sel_prof}")
+                            st.plotly_chart(fig_raw, use_container_width=True)
+                        else:
+                            st.info("No columns mapped for plotting.")
+                    except Exception as e:
+                        st.error(f"Error plotting raw data: {e}")
+
                     # Show Standardized Data (Base Units)
-                    norm_preview = normalize_profile(st.session_state['inspector_loaded_data'][sel_prof], st.session_state['inspector_column_map'][sel_prof])
+                    norm_preview = normalize_profile(df_raw, curr_map)
                     st.caption("Standardized Data (Base Units: Oil=stb/d, Gas=mcf/d)")
                     st.dataframe(norm_preview.head(50), use_container_width=True)
                     
                     st.caption("Raw Data (First 10 rows)")
-                    st.dataframe(st.session_state['inspector_loaded_data'][sel_prof].head(10), use_container_width=True)
+                    st.dataframe(df_raw.head(10), use_container_width=True)
