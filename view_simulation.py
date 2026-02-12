@@ -169,7 +169,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
         h2.markdown("**Totals**")
         h3.markdown("**Oil Rate**")
         h4.markdown("**Water Rate**")
-        h5.markdown("**Choke %**")
+        h5.markdown("**Open %**")
         st.divider()
         
         for w in wells:
@@ -185,7 +185,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
             wat = w_runs['Actual_Wat']
             pot = w_runs['Potential_Liq'].replace(0, 1e-9)
             act = w_runs['Actual_Liq']
-            choke = (act / pot).clip(0, 1)
+            choke = (act / pot).clip(0, 1) * 100
             
             cum_oil = oil.sum() * 30.44 / 1e6
             cum_gas = w_runs['Actual_Gas'].sum() * 30.44 / 1e6 if 'Actual_Gas' in w_runs.columns else 0.0
@@ -215,14 +215,19 @@ def render(res_df, def_df, snap, network_config, well_data=None):
             """)
             
             # Helper for mini-plot
-            def make_spark(x_data, y_data, color, title):
+            def make_spark(x_data, y_data, color, title, y_min=None, y_max=None):
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(x=x_data, y=y_data, mode='lines', line=dict(color=color, width=1.5), fill='tozeroy', name=title))
+                
+                y_axis_cfg = dict(visible=False, fixedrange=True)
+                if y_min is not None and y_max is not None:
+                    y_axis_cfg['range'] = [y_min, y_max]
+
                 fig.update_layout(
                     margin=dict(l=0, r=0, t=0, b=0),
                     height=50,
                     xaxis=dict(visible=False, fixedrange=True),
-                    yaxis=dict(visible=False, fixedrange=True),
+                    yaxis=y_axis_cfg,
                     paper_bgcolor='rgba(0,0,0,0)',
                     plot_bgcolor='rgba(0,0,0,0)',
                     hovermode='x unified'
@@ -231,7 +236,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
 
             c3.plotly_chart(make_spark(steps, oil, '#27ae60', 'Oil'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_oil")
             c4.plotly_chart(make_spark(steps, wat, '#2980b9', 'Water'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_wat")
-            c5.plotly_chart(make_spark(steps, choke, '#e67e22', 'Choke'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_choke")
+            c5.plotly_chart(make_spark(steps, choke, '#e67e22', 'Open %', y_min=0, y_max=100), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_choke")
             
             st.divider() # Separator
 
