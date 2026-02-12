@@ -249,10 +249,16 @@ def render():
             # Normalize all wells in group
             dfs = []
             for w in wells:
-                raw = st.session_state['inspector_loaded_data'][w]
-                cfg = st.session_state['inspector_column_map'][w]
-                norm = normalize_profile(raw, cfg) # Returns Base Units
-                if not norm.empty: dfs.append(norm.set_index('Unified_Date'))
+                try:
+                    raw = st.session_state['inspector_loaded_data'][w]
+                    cfg = st.session_state['inspector_column_map'][w]
+                    norm = normalize_profile(raw, cfg) # Returns Base Units
+                    if not norm.empty: 
+                        dfs.append(norm.set_index('Unified_Date'))
+                    else:
+                        st.warning(f"Profile '{w}' has no valid data after normalization.")
+                except Exception as e:
+                    st.error(f"Error normalizing profile '{w}': {str(e)}")
                 
             if dfs:
                 # Aggregate Group
@@ -314,12 +320,15 @@ def render():
                         skip_v = st.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
                         
                         if st.form_submit_button("💾 Update Configuration"):
-                            st.session_state['inspector_column_map'][sel_prof] = {
+                            # Preserve existing keys (like Source_File)
+                            updated_map = st.session_state['inspector_column_map'][sel_prof].copy()
+                            updated_map.update({
                                 'Date': new_d, 'Oil': new_o, 
                                 'Water': None if new_w == "None" else new_w,
                                 'Gas': None if new_g == "None" else new_g,
                                 'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v
-                            }
+                            })
+                            st.session_state['inspector_column_map'][sel_prof] = updated_map
                             st.success("Updated!")
                             st.rerun()
 

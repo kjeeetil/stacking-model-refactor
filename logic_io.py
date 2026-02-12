@@ -185,6 +185,7 @@ def load_config_file(uploaded_file):
             except Exception as e: print(f"Facilities parse warning: {e}")
 
         # 5. Profile Mappings (Inspector Config)
+        data['load_errors'] = []
         if 'profile_config' in sheet_map:
             try:
                 prof_df = xl.parse(sheet_map['profile_config'])
@@ -208,37 +209,35 @@ def load_config_file(uploaded_file):
                         
                         # Attempt to load external file if specified
                         src_file = pmap[pname]['Source_File']
-                        if src_file and isinstance(src_file, str):
+                        if src_file and isinstance(src_file, str) and src_file.strip():
                             try:
-                                if os.path.exists(src_file):
-                                    fpath = src_file
-                                    sheet_name = 0 # Default to first sheet
+                                fpath = src_file
+                                sheet_name = 0 # Default to first sheet
+                                
+                                if '|' in fpath:
+                                    parts = fpath.split('|')
+                                    fpath = parts[0].strip()
+                                    if len(parts) > 1:
+                                        sheet_name = parts[1].strip()
                                     
-                                    if '|' in fpath:
-                                        parts = fpath.split('|')
-                                        fpath = parts[0].strip()
-                                        if len(parts) > 1:
-                                            sheet_name = parts[1].strip()
-                                        
-                                    if os.path.exists(fpath):
+                                if os.path.exists(fpath):
+                                    try:
                                         loaded_df = pd.read_excel(fpath, sheet_name=sheet_name)
                                         # Normalize columns
                                         loaded_df.columns = loaded_df.columns.astype(str).str.strip()
                                         loaded_data[pname] = loaded_df
-                                    else:
-                                        print(f"File not found: {fpath}")
-
+                                    except Exception as e:
+                                         data['load_errors'].append(f"Error reading external file '{fpath}' (Sheet: {sheet_name}) for Profile '{pname}': {str(e)}")
                                 else:
-                                    # Fallback: Check if it's just a filename in the same dir? 
-                                    # For now, strict path.
-                                    pass
+                                    data['load_errors'].append(f"External file not found for Profile '{pname}': {fpath}")
+
                             except Exception as e:
-                                print(f"Error loading external file {src_file}: {e}")
+                                data['load_errors'].append(f"Unexpected error loading external file '{src_file}' for Profile '{pname}': {str(e)}")
 
                 if pmap: data['inspector_column_map'] = pmap
                 if loaded_data: data['inspector_loaded_data'] = loaded_data
                 
-            except Exception as e: print(f"Profile config parse error: {e}")
+            except Exception as e: data['load_errors'].append(f"Profile config sheet parse error: {str(e)}")
             
         return data, None
     except Exception as e: return None, f"Unexpected Loader Error: {str(e)}"

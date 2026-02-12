@@ -52,7 +52,15 @@ if not st.session_state['is_initialized']:
             
             if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:
                 st.session_state['cfg_wells'].rename(columns={'Capex ($MM)': 'Capex'}, inplace=True)
-            st.rerun()
+            
+            # Display any issues with external files
+            if st.session_state.get('load_errors'):
+                for e in st.session_state['load_errors']:
+                    st.error(f"⚠️ {e}")
+                if st.button("Proceed to Dashboard"):
+                    st.rerun()
+            else:
+                st.rerun()
         else:
             st.error(f"⚠️ Load Error: {err}")
 
@@ -103,8 +111,10 @@ with st.sidebar:
                 if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:
                     st.session_state['cfg_wells'].rename(columns={'Capex ($MM)': 'Capex'}, inplace=True)
                 
-                # Validate Profiles from Config vs Inspector
-                # (Optional: Notification if loaded profiles don't match data)
+                # Report any external file issues
+                if d.get('load_errors'):
+                    for e in d['load_errors']:
+                        st.error(e)
                 
                 st.session_state['data_refresh_id']+=1; st.rerun()
             else: st.error(err)
