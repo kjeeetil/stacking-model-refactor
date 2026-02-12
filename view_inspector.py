@@ -201,6 +201,9 @@ def render():
                     cols = list(df_prev.columns)
                     
                     name = st.text_input("Profile Name", value=sel_src.split('|')[-1].strip())
+                    sheet_hint = sel_src.split('|')[1].strip() if '|' in sel_src else ""
+                    sheet_in = st.text_input("Sheet Name (Optional)", value=sheet_hint, help="Specify sheet name if loading from external file later.")
+                    
                     c1, c2, c3, c4 = st.columns(4)
                     d_col = c1.selectbox("Date Col", ["(Index)"] + cols)
                     o_col = c2.selectbox("Oil Col", cols, index=0)
@@ -229,7 +232,8 @@ def render():
                             'Water': None if w_col == "None" else w_col,
                             'Gas': None if g_col == "None" else g_col,
                             'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
-                            'Date_Format': d_fmt if d_fmt else None
+                            'Date_Format': d_fmt if d_fmt else None,
+                            'Sheet': sheet_in if sheet_in else None
                         }
                         st.success(f"Added {name}")
                         st.rerun()
@@ -325,6 +329,9 @@ def render():
                     # -- EDIT FORM --
                     with st.form("insp_edit_form"):
                         st.markdown("**1. Map Columns**")
+                        curr_sheet = curr_map.get('Sheet', '')
+                        new_sheet = st.text_input("Sheet Name (Optional)", value=str(curr_sheet) if curr_sheet else "")
+                        
                         new_d = st.selectbox("Date", ["(Index)"] + cols, index=0 if curr_map['Date'] == "(Index)" else (cols.index(curr_map['Date']) + 1 if curr_map['Date'] in cols else 0))
                         new_o = st.selectbox("Oil", cols, index=cols.index(curr_map['Oil']) if curr_map['Oil'] in cols else 0)
                         new_w = st.selectbox("Water", ["None"] + cols, index=(cols.index(curr_map['Water']) + 1) if curr_map['Water'] in cols else 0)
@@ -358,7 +365,8 @@ def render():
                                 'Water': None if new_w == "None" else new_w,
                                 'Gas': None if new_g == "None" else new_g,
                                 'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v,
-                                'Date_Format': new_d_fmt if new_d_fmt else None
+                                'Date_Format': new_d_fmt if new_d_fmt else None,
+                                'Sheet': new_sheet if new_sheet else None
                             })
                             st.session_state['inspector_column_map'][sel_prof] = updated_map
                             st.success("Updated!")

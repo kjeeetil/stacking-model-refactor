@@ -209,6 +209,7 @@ def load_config_file(uploaded_file):
                         this_config = {
                             'Date': row.get('Date') if pd.notna(row.get('Date')) else None,
                             'Date_Format': str(row.get('Date_Format', '')).strip() if pd.notna(row.get('Date_Format')) else None,
+                            'Sheet': str(row.get('Sheet', '')).strip() if pd.notna(row.get('Sheet')) else None,
                             'Oil': row.get('Oil') if pd.notna(row.get('Oil')) else None,
                             'Water': row.get('Water') if pd.notna(row.get('Water')) else None,
                             'Gas': row.get('Gas') if pd.notna(row.get('Gas')) else None,
@@ -227,7 +228,15 @@ def load_config_file(uploaded_file):
                                 fpath = src_file
                                 sheet_name = 0 # Default to first sheet
                                 
-                                if '|' in fpath:
+                                # Priority 1: Explicit Sheet Column
+                                if this_config.get('Sheet'):
+                                    sheet_name = this_config['Sheet']
+                                    # Handle numeric sheet names (files sometimes store them as float/int)
+                                    if str(sheet_name).replace('.0', '').isdigit():
+                                         sheet_name = int(float(str(sheet_name)))
+                                         
+                                # Priority 2: Pipe separator in Source_File (Retro-compatibility)
+                                elif '|' in fpath:
                                     parts = fpath.split('|')
                                     fpath = parts[0].strip()
                                     if len(parts) > 1:
@@ -302,6 +311,7 @@ def generate_config_file(session_state):
                 r['Profile'] = pname
                 # Ensure Source_File is serialized if present
                 if 'Source_File' not in r: r['Source_File'] = None
+                if 'Sheet' not in r: r['Sheet'] = None
                 p_rows.append(r)
             pd.DataFrame(p_rows).to_excel(writer, sheet_name='Profile_Config', index=False)
     return output.getvalue()
@@ -362,6 +372,8 @@ def get_template_config():
         # Profile Config Template
         pd.DataFrame({
             'Profile': ['Profile_A', 'Profile_B'],
+            'Source_File': ['', ''],
+            'Sheet': ['', ''],
             'Date': ['Month', 'Month'],
             'Date_Format': ['', ''],
             'Oil': ['Oil Rate (stb/d)', 'Oil Rate (stb/d)'],
