@@ -57,10 +57,16 @@ def normalize_profile(df, map_cfg):
     if skip_n > 0: temp = temp.iloc[skip_n:]
     
     # 1. Date Handling
+    # 1. Date Handling
     if date_col == "(Index)":
         temp['Unified_Date'] = temp.index
     elif date_col in temp.columns:
-        temp['Unified_Date'] = pd.to_datetime(temp[date_col], errors='coerce')
+        d_fmt = map_cfg.get('Date_Format', None)
+        if d_fmt and str(d_fmt).strip():
+             temp['Unified_Date'] = pd.to_datetime(temp[date_col], format=str(d_fmt).strip(), errors='coerce')
+        else:
+             temp['Unified_Date'] = pd.to_datetime(temp[date_col], errors='coerce')
+             
         # Fallback to numeric if datetime fails
         if temp['Unified_Date'].isna().all():
             temp['Unified_Date'] = pd.to_numeric(temp[date_col], errors='coerce').fillna(0)
@@ -201,6 +207,16 @@ def render():
                     w_col = c3.selectbox("Water Col", ["None"] + cols)
                     g_col = c4.selectbox("Gas Col", ["None"] + cols)
                     
+                    st.caption("Optional Settings")
+                    c_d1, c_d2 = st.columns(2)
+                    d_fmt_opts = ["", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
+                    d_fmt = c_d1.selectbox("Date Format (Optional)", d_fmt_opts, index=0)
+                    if d_fmt == "": 
+                        custom_fmt = c_d2.text_input("Custom Format (e.g. %d.%m.%Y)")
+                        if custom_fmt: d_fmt = custom_fmt
+                    else:
+                        c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit")
+                    
                     c_u1, c_u2, c_skip = st.columns(3)
                     l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()))
                     g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()))
@@ -212,7 +228,8 @@ def render():
                             'Date': d_col, 'Oil': o_col, 
                             'Water': None if w_col == "None" else w_col,
                             'Gas': None if g_col == "None" else g_col,
-                            'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v
+                            'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
+                            'Date_Format': d_fmt if d_fmt else None
                         }
                         st.success(f"Added {name}")
                         st.rerun()
@@ -317,6 +334,20 @@ def render():
                         new_lu = st.selectbox("Liquid", list(LIQUID_FACTORS.keys()), index=list(LIQUID_FACTORS.keys()).index(curr_map.get('Liquid_Unit', 'stb/d')))
                         new_gu = st.selectbox("Gas", list(GAS_FACTORS.keys()), index=list(GAS_FACTORS.keys()).index(curr_map.get('Gas_Unit', 'mcf/d')))
                         
+                        st.markdown("**3. Date Parsing**")
+                        c_df1, c_df2 = st.columns(2)
+                        curr_fmt = curr_map.get('Date_Format', '')
+                        d_fmt_opts = ["", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
+                        
+                        # Determine index for selectbox
+                        fmt_idx = 0
+                        if curr_fmt in d_fmt_opts: fmt_idx = d_fmt_opts.index(curr_fmt)
+                        
+                        new_d_fmt = c_df1.selectbox("Format", d_fmt_opts, index=fmt_idx, key="edit_d_fmt")
+                        if new_d_fmt == "":
+                             custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "")
+                             if custom_d_fmt: new_d_fmt = custom_d_fmt
+
                         skip_v = st.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
                         
                         if st.form_submit_button("💾 Update Configuration"):
@@ -326,7 +357,8 @@ def render():
                                 'Date': new_d, 'Oil': new_o, 
                                 'Water': None if new_w == "None" else new_w,
                                 'Gas': None if new_g == "None" else new_g,
-                                'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v
+                                'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v,
+                                'Date_Format': new_d_fmt if new_d_fmt else None
                             })
                             st.session_state['inspector_column_map'][sel_prof] = updated_map
                             st.success("Updated!")

@@ -46,10 +46,19 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                 if skip > 0: temp = temp.iloc[skip:]
                 
                 # Date
+                # Date
                 d_col = cfg.get('Date')
+                d_fmt = cfg.get('Date_Format', None)
+                
                 if d_col == "(Index)": temp['Unified_Date'] = temp.index
                 elif d_col in temp.columns: 
-                    temp['Unified_Date'] = pd.to_datetime(temp[d_col], errors='coerce')
+                    if d_fmt and d_fmt.strip():
+                        # Use custom format if provided
+                        temp['Unified_Date'] = pd.to_datetime(temp[d_col], format=d_fmt, errors='coerce')
+                    else:
+                        # Auto-detect
+                        temp['Unified_Date'] = pd.to_datetime(temp[d_col], errors='coerce')
+                        
                     if temp['Unified_Date'].isna().all():
                         temp['Unified_Date'] = pd.to_numeric(temp[d_col], errors='coerce').fillna(0)
                         
@@ -199,6 +208,7 @@ def load_config_file(uploaded_file):
                         # Temp config dict
                         this_config = {
                             'Date': row.get('Date') if pd.notna(row.get('Date')) else None,
+                            'Date_Format': str(row.get('Date_Format', '')).strip() if pd.notna(row.get('Date_Format')) else None,
                             'Oil': row.get('Oil') if pd.notna(row.get('Oil')) else None,
                             'Water': row.get('Water') if pd.notna(row.get('Water')) else None,
                             'Gas': row.get('Gas') if pd.notna(row.get('Gas')) else None,
@@ -353,6 +363,7 @@ def get_template_config():
         pd.DataFrame({
             'Profile': ['Profile_A', 'Profile_B'],
             'Date': ['Month', 'Month'],
+            'Date_Format': ['', ''],
             'Oil': ['Oil Rate (stb/d)', 'Oil Rate (stb/d)'],
             'Water': ['Water Rate (bbl/d)', 'Water Rate (bbl/d)'],
             'Gas': ['Gas Rate (scf/d)', 'Gas Rate (scf/d)'],
