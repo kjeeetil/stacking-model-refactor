@@ -211,9 +211,9 @@ def render(res_df, def_df, snap, network_config):
                 )
                 return fig
 
-            c3.plotly_chart(make_spark(steps, oil, '#27ae60', 'Oil'), use_container_width=True, config={'displayModeBar': False})
-            c4.plotly_chart(make_spark(steps, wat, '#2980b9', 'Water'), use_container_width=True, config={'displayModeBar': False})
-            c5.plotly_chart(make_spark(steps, choke, '#e67e22', 'Choke'), use_container_width=True, config={'displayModeBar': False})
+            c3.plotly_chart(make_spark(steps, oil, '#27ae60', 'Oil'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_oil")
+            c4.plotly_chart(make_spark(steps, wat, '#2980b9', 'Water'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_wat")
+            c5.plotly_chart(make_spark(steps, choke, '#e67e22', 'Choke'), use_container_width=True, config={'displayModeBar': False}, key=f"{w}_choke")
             
             st.divider() # Separator
 
