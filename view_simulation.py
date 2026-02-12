@@ -158,66 +158,64 @@ def render(res_df, def_df, snap, network_config):
     # 4. Per Breakdown (Table with Sparklines)
     st.markdown("---")
     st.subheader("Per Well Performance")
-    
-    # helper for sparklines
-    def get_sparklines(df):
-        out_rows = []
-        for w in df['Well'].unique():
-            w_runs = df[df['Well'] == w].sort_values('Step')
-            
-            # Rate Profiles
-            oil_prof = w_runs['Actual_Oil'].tolist()
-            wat_prof = w_runs['Actual_Wat'].tolist()
-            gas_prof = w_runs['Actual_Gas'].tolist() if 'Actual_Gas' in w_runs.columns else [0]*len(w_runs)
-            
-            # Choke Profile (Actual / Potential)
-            # Avoid div/0
-            pot = w_runs['Potential_Liq'].replace(0, 1e-9) 
-            act = w_runs['Actual_Liq']
-            choke_prof = (act / pot).clip(0, 1).tolist()
-            
-            # Summary Metrics
-            cum_oil = w_runs['Actual_Oil'].sum() * 30.44 / 1e6 # MMbbl
-            cum_gas = w_runs['Actual_Gas'].sum() * 30.44 / 1e6 # Bcf (approx, depends on unit)
-            # Actually standard unit is mcf -> /1e6 = Bcf? No: mcf * 30 = month mcf. /1000 = mmcf. /1e6 = bcf.
-            # Let's keep it simple: Total Volume
-            
-            out_rows.append({
-                'Well': w,
-                'Total Oil': cum_oil,
-                'Total Gas': cum_gas,
-                'Oil Profile': oil_prof,
-                'Water Profile': wat_prof,
-                'Gas Profile': gas_prof,
-                'Choke': choke_prof
-            })
-        return pd.DataFrame(out_rows)
 
     if not res_df.empty:
-        df_spark = get_sparklines(res_df)
+        # Prepare Data
+        wells = res_df['Well'].unique()
         
-        st.dataframe(
-            df_spark,
-            column_config={
-                "Well": st.column_config.TextColumn("Well", width="small"),
-                "Total Oil": st.column_config.NumberColumn("Cum Oil (MM)", format="%.2f"),
-                "Total Gas": st.column_config.NumberColumn("Cum Gas (Bcf)", format="%.2f"),
-                "Oil Profile": st.column_config.LineChartColumn(
-                    "Oil Rate", y_min=0, width="medium"
-                ),
-                "Water Profile": st.column_config.LineChartColumn(
-                    "Water Rate", y_min=0, width="medium"
-                ),
-                "Gas Profile": st.column_config.LineChartColumn(
-                    "Gas Rate", y_min=0, width="medium"
-                ),
-                "Choke": st.column_config.LineChartColumn(
-                    "Choke %", y_min=0, y_max=1, width="medium"
+        # Header
+        h1, h2, h3, h4, h5 = st.columns([1, 1, 2, 2, 2])
+        h1.markdown("**Well**")
+        h2.markdown("**Totals**")
+        h3.markdown("**Oil Rate**")
+        h4.markdown("**Water Rate**")
+        h5.markdown("**Choke %**")
+        st.divider()
+        
+        for w in wells:
+            w_runs = res_df[res_df['Well'] == w].sort_values('Step')
+            
+            # Data
+            steps = w_runs['Step'] # Or construct Date if available?
+            # We don't have accurate dates in res_df unless we pass them or infer them.
+            # logic_sim returns 'Step'. 
+            # We can infer Month if we know start date, but Step is safer for now.
+            
+            oil = w_runs['Actual_Oil']
+            wat = w_runs['Actual_Wat']
+            pot = w_runs['Potential_Liq'].replace(0, 1e-9)
+            act = w_runs['Actual_Liq']
+            choke = (act / pot).clip(0, 1)
+            
+            cum_oil = oil.sum() * 30.44 / 1e6
+            cum_gas = w_runs['Actual_Gas'].sum() * 30.44 / 1e6 if 'Actual_Gas' in w_runs.columns else 0.0
+            
+            # Layout
+            c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 2, 2])
+            
+            c1.markdown(f"**{w}**")
+            c2.markdown(f"🛢️ {cum_oil:.2f} MM\n\n💨 {cum_gas:.2f} Bcf") # Simple stats
+            
+            # Helper for mini-plot
+            def make_spark(x_data, y_data, color, title):
+                fig = go.Figure()
+                fig.add_trace(go.Scatter(x=x_data, y=y_data, mode='lines', line=dict(color=color, width=1.5), fill='tozeroy', name=title))
+                fig.update_layout(
+                    margin=dict(l=0, r=0, t=0, b=0),
+                    height=50,
+                    xaxis=dict(visible=False, fixedrange=True),
+                    yaxis=dict(visible=False, fixedrange=True),
+                    paper_bgcolor='rgba(0,0,0,0)',
+                    plot_bgcolor='rgba(0,0,0,0)',
+                    hovermode='x unified'
                 )
-            },
-            hide_index=True,
-            use_container_width=True
-        )
+                return fig
+
+            c3.plotly_chart(make_spark(steps, oil, '#27ae60', 'Oil'), use_container_width=True, config={'displayModeBar': False})
+            c4.plotly_chart(make_spark(steps, wat, '#2980b9', 'Water'), use_container_width=True, config={'displayModeBar': False})
+            c5.plotly_chart(make_spark(steps, choke, '#e67e22', 'Choke'), use_container_width=True, config={'displayModeBar': False})
+            
+            st.divider() # Separator
 
     # 5. Raw Data Expander (Restored functionality)
     with st.expander("📄 View Raw Simulation Data"):
