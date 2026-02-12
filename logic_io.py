@@ -359,13 +359,11 @@ def load_config_file(uploaded_file):
                                     else:
                                          raise ValueError(f"Date column '{d_col}' not found.")
 
-                                # Drop invalid dates
+                                # Check strings before dropna
                                 if 'Unified_Date' not in raw_df.columns:
                                      raise ValueError(f"CRITICAL: Unified_Date missing. d_col='{d_col}', Cols: {raw_df.columns.tolist()}")
+                                     
                                 raw_df = raw_df.dropna(subset=['Unified_Date'])
-                                
-                                # Resample to Monthly (MS - Month Start)
-                                raw_df.set_index('Unified_Date', inplace=True)
                                 
                                 # Unit Factors
                                 l_unit = cfg.get('Liquid_Unit', 'stb/d')
@@ -373,26 +371,30 @@ def load_config_file(uploaded_file):
                                 l_factor = LIQUID_FACTORS.get(l_unit, 1.0)
                                 g_factor = GAS_FACTORS.get(g_unit, 1.0)
                                 
+                                # Helper for robust numeric conversion
+                                def to_num(series):
+                                    return pd.to_numeric(series.astype(str).str.replace(',', ''), errors='coerce').fillna(0)
+                                
                                 # Process Columns (Convert & Rename)
                                 value_cols = []
                                 
                                 # Oil
                                 if cfg.get('Oil') and cfg['Oil'] in raw_df.columns:
-                                    raw_df['Unified_Oil'] = pd.to_numeric(raw_df[cfg['Oil']], errors='coerce').fillna(0) * l_factor
+                                    raw_df['Unified_Oil'] = to_num(raw_df[cfg['Oil']]) * l_factor
                                     value_cols.append('Unified_Oil')
                                 else:
                                     raw_df['Unified_Oil'] = 0.0 # Ensure column exists
                                     
                                 # Water
                                 if cfg.get('Water') and cfg['Water'] in raw_df.columns:
-                                    raw_df['Unified_Water'] = pd.to_numeric(raw_df[cfg['Water']], errors='coerce').fillna(0) * l_factor
+                                    raw_df['Unified_Water'] = to_num(raw_df[cfg['Water']]) * l_factor
                                     value_cols.append('Unified_Water')
                                 else:
                                     raw_df['Unified_Water'] = 0.0
 
                                 # Gas
                                 if cfg.get('Gas') and cfg['Gas'] in raw_df.columns:
-                                    raw_df['Unified_Gas'] = pd.to_numeric(raw_df[cfg['Gas']], errors='coerce').fillna(0) * g_factor
+                                    raw_df['Unified_Gas'] = to_num(raw_df[cfg['Gas']]) * g_factor
                                     value_cols.append('Unified_Gas')
                                 else:
                                     raw_df['Unified_Gas'] = 0.0
