@@ -142,9 +142,25 @@ def get_export_buffer(df, freq, unit_system):
     unit_system: 'Imperial' (stb/d, mcf/d) or 'Metric' (sm3/d, sm3/d)
     """
     # Prepare DataFrame
-    export_df = df.rename(columns={'Unified_Date': 'Date', 'Unified_Oil': 'Oil_Rate', 
-                                   'Unified_Water': 'Water_Rate', 'Unified_Gas': 'Gas_Rate'})
-    export_df = export_df.set_index('Date')
+    export_df = df.copy()
+    
+    # Ensure Unified_Date is present
+    if 'Unified_Date' in export_df.columns:
+        export_df = export_df.rename(columns={'Unified_Date': 'Date', 'Unified_Oil': 'Oil_Rate', 
+                                       'Unified_Water': 'Water_Rate', 'Unified_Gas': 'Gas_Rate'})
+                                       
+        # Ensure Numeric for rates
+        for c in ['Oil_Rate', 'Water_Rate', 'Gas_Rate']:
+             if c in export_df.columns: 
+                 export_df[c] = pd.to_numeric(export_df[c], errors='coerce').fillna(0)
+    
+        # Set Index before resample
+        if 'Date' in export_df.columns:
+             export_df['Date'] = pd.to_datetime(export_df['Date'])
+             export_df = export_df.set_index('Date')
+    else:
+        # Fallback empty df
+        return io.BytesIO()
     
     # Resample
     if freq == 'Daily': r_key = 'D'

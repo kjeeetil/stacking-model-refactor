@@ -360,6 +360,8 @@ def load_config_file(uploaded_file):
                                          raise ValueError(f"Date column '{d_col}' not found.")
 
                                 # Drop invalid dates
+                                if 'Unified_Date' not in raw_df.columns:
+                                     raise ValueError(f"CRITICAL: Unified_Date missing. d_col='{d_col}', Cols: {raw_df.columns.tolist()}")
                                 raw_df = raw_df.dropna(subset=['Unified_Date'])
                                 
                                 # Resample to Monthly (MS - Month Start)
@@ -532,7 +534,7 @@ def get_template_config():
             'Profile': ['Profile_A', 'Profile_B'],
             'Source_File': ['', ''],
             'Sheet': ['', ''],
-            'Date': ['Month', 'Month'],
+            'Date': ['', ''],
             'Date_Format': ['', ''],
             'Oil': ['Oil Rate (stb/d)', 'Oil Rate (stb/d)'],
             'Water': ['Water Rate (bbl/d)', 'Water Rate (bbl/d)'],
