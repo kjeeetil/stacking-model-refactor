@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Field Development Planner - Technical Documentation</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --bg-color: #f8f9fa;
+            --text-color: #333;
+            --code-bg: #f4f4f4;
+            --border-color: #e9ecef;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            background-color: var(--bg-color);
+        }
+
+        /* Sidebar Navigation */
+        nav {
+            width: 250px;
+            background-color: #fff;
+            height: 100vh;
+            position: fixed;
+            overflow-y: auto;
+            border-right: 1px solid var(--border-color);
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+        }
+
+        nav h3 {
+            color: var(--primary-color);
+            font-size: 1.2rem;
+            margin-top: 0;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--secondary-color);
+        }
+
+        nav ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        nav ul li {
+            margin-bottom: 10px;
+        }
+
+        nav a {
+            text-decoration: none;
+            color: #666;
+            display: block;
+            padding: 5px 0;
+            transition: color 0.3s;
+        }
+
+        nav a:hover {
+            color: var(--secondary-color);
+            font-weight: 500;
+        }
+
+        /* Main Content */
+        main {
+            margin-left: 290px; /* nav width + padding */
+            padding: 40px;
+            max-width: 900px;
+            background-color: #fff;
+            min-height: 100vh;
+            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+        }
+
+        h1 {
+            color: var(--primary-color);
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+
+        h2 {
+            color: var(--primary-color);
+            margin-top: 40px;
+            border-left: 5px solid var(--secondary-color);
+            padding-left: 15px;
+        }
+
+        h3 {
+            color: #555;
+            margin-top: 30px;
+        }
+
+        p {
+            margin-bottom: 15px;
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.95rem;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 12px;
+            text-align: left;
+        }
+
+        th {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f8f9fa;
+        }
+
+        /* Code Blocks */
+        code {
+            background-color: var(--code-bg);
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            color: #d63384;
+        }
+
+        pre {
+            background-color: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+
+        pre code {
+            background-color: transparent;
+            color: inherit;
+            padding: 0;
+        }
+
+        /* Callouts */
+        .callout {
+            background-color: #e3f2fd;
+            border-left: 5px solid var(--secondary-color);
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 0 5px 5px 0;
+        }
+
+        /* Footer */
+        footer {
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.9rem;
+            color: #777;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <h3>Table of Contents</h3>
+        <ul>
+            <li><a href="#overview">1. Project Overview</a></li>
+            <li><a href="#structure">File Structure</a></li>
+            <li><a href="#modules">2. Module Documentation</a></li>
+            <li><a href="#app-py">app.py</a></li>
+            <li><a href="#logic-sim">logic_sim.py</a></li>
+            <li><a href="#logic-econ">logic_econ.py</a></li>
+            <li><a href="#logic-io">logic_io.py</a></li>
+            <li><a href="#logic-viz">logic_viz.py</a></li>
+            <li><a href="#algorithms">3. Key Algorithms</a></li>
+            <li><a href="#network-path">Network Path Solver</a></li>
+            <li><a href="#loss-attribution">Loss Attribution</a></li>
+            <li><a href="#running">4. How to Run</a></li>
+        </ul>
+    </nav>
+
+    <main>
+        <h1>📘 Field Development Planner</h1>
+        <p><strong>Technical Documentation</strong></p>
+
+        <section id="overview">
+            <h2>1. Project Overview</h2>
+            <p><strong>Application Type:</strong> Streamlit Web Application (Python)</p>
+            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by simulating production through a constrained network topology. It calculates physics (flow rates, bottlenecks, deferments) and economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+
+            <h3 id="structure">🗂️ File Structure</h3>
+            <p>The project uses a flat, modular structure to separate concerns (UI vs. Physics vs. Finance).</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>File</th>
+                        <th>Role</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>app.py</code></td>
+                        <td>🎮 Controller</td>
+                        <td>Main entry point. Handles UI layout, session state, and user interaction.</td>
+                    </tr>
+                    <tr>
+                        <td><code>logic_sim.py</code></td>
+                        <td>⚙️ Physics Engine</td>
+                        <td>Contains the network flow solver, path tracing, and production calculation logic.</td>
+                    </tr>
+                    <tr>
+                        <td><code>logic_econ.py</code></td>
+                        <td>💰 Finance Engine</td>
+                        <td>Handles Cash Flow, NPV, and robust IRR/ROI calculations.</td>
+                    </tr>
+                    <tr>
+                        <td><code>logic_io.py</code></td>
+                        <td>💾 I/O Handler</td>
+                        <td>Manages Excel file reading/writing and configuration template generation.</td>
+                    </tr>
+                    <tr>
+                        <td><code>logic_viz.py</code></td>
+                        <td>📊 Visualization</td>
+                        <td>Generates Plotly charts (Sankey diagrams) and Matplotlib plots.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="modules">
+            <h2>2. Module Documentation</h2>
+
+            <h3 id="app-py">🎮 app.py (The Orchestrator)</h3>
+            <p>This file initializes the application and stitches the modules together.</p>
+            <ul>
+                <li><strong>State Management:</strong> Initializes <code>st.session_state</code> for the Network, Wells, and Scenarios.</li>
+                <li><strong>Initialization Prompt:</strong> Checks if a config file is loaded; if not, blocks execution and shows the "Upload" screen.</li>
+                <li><strong>Layout:</strong> Uses <code>st.sidebar</code> for inputs and <code>st.columns</code> for the main dashboard (Sankey + Simulation Results).</li>
+                <li><strong>Scenario Manager:</strong> Captures user inputs (e.g., changing "Oil Price") and loops through the simulation engine for batch processing.</li>
+            </ul>
+
+            <h3 id="logic-sim">⚙️ logic_sim.py (The Physics Engine)</h3>
+            <p>This is the heart of the application. It turns well potentials into actual production.</p>
+            <div class="callout">
+                <strong>Key Functions:</strong>
+                <ul>
+                    <li><code>load_well_data(file_map)</code>: Reads Excel profiles. Includes a "Healer" to standardize Water Cut (decimal vs percent) and clamps Water Cut to 0.99 to prevent infinite liquid errors.</li>
+                    <li><code>run_simulation_network(...)</code>: The main solver loop.
+                        <ul>
+                            <li><strong>Pre-Processing:</strong> Builds a "Path" for every well (e.g., Well -> Manifold -> Pipeline -> FPSO).</li>
+                            <li><strong>Time-Stepping:</strong> Iterates through months (0 to 300).</li>
+                            <li><strong>Greedy Allocation:</strong> Sorts wells by efficiency (Lowest Water Cut first).</li>
+                            <li><strong>Path Walking:</strong> Traces the path to the root for every well, calculating an <code>alpha</code> (0.0 to 1.0) based on the tightest constraint.</li>
+                            <li><strong>Sink Logic:</strong> Removes water from the stream at nodes with sink capacity before passing the load to the parent node.</li>
+                            <li><strong>Loss Attribution:</strong> Logs exactly which node caused a choke and how much oil was deferred.</li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+
+            <h3 id="logic-econ">💰 logic_econ.py (The Financial Engine)</h3>
+            <p>Handles all money-related calculations.</p>
+            <ul>
+                <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex. Calculates Project NPV using the global discount rate.</li>
+                <li><code>calculate_well_economics(...)</code>: Isolates the stream for a single well. Includes Zero-Capex handling to prevent infinite ROI.</li>
+                <li><code>calculate_irr_robust(cashflows)</code>: Uses a <strong>Grid Search + Bisection Hybrid</strong> algorithm. It scans rates from -99% to +10,000% to find where NPV crosses zero, then uses Bisection to zoom in. It handles edge cases like money-losing wells (returns -1.0) or free-money wells (returns Inf).</li>
+            </ul>
+
+            <h3 id="logic-io">💾 logic_io.py (Data Handler)</h3>
+            <p>Ensures smooth data transfer between Excel and Python.</p>
+            <ul>
+                <li><code>get_template_config()</code>: Generates a valid blank Excel sheet with all required tabs.</li>
+                <li><code>convert_df_to_excel(...)</code>: Exports simulation results, including the new <strong>Bottleneck Losses</strong> tab.</li>
+            </ul>
+
+            <h3 id="logic-viz">📊 logic_viz.py (Visualization)</h3>
+            <p>Handles graphical output.</p>
+            <ul>
+                <li><code>plot_network_sankey(...)</code>: Draws the network topology using heavy stroke widths (30px) and large fonts (14pt) for readability. Connects Wells to Parent Nodes to the Root Node and finally to Export.</li>
+            </ul>
+        </section>
+
+        <section id="algorithms">
+            <h2>3. Key Algorithms Explained</h2>
+
+            <h3 id="network-path">A. The "Network Path" Solver</h3>
+            <p>Unlike simple simulators that just check "Total Liquid vs. Total Capacity", this tool models Physics.</p>
+            <ol>
+                <li><strong>Trace:</strong> <code>Well A</code> connects to <code>Manifold B</code>.</li>
+                <li><strong>Check 1:</strong> Does <code>Manifold B</code> have space?
+                    <ul>
+                        <li><em>Yes:</em> Flow continues.</li>
+                        <li><em>No:</em> Calculate <code>Choke_Factor</code>.</li>
+                    </ul>
+                </li>
+                <li><strong>Sink:</strong> <code>Manifold B</code> has a water sink. Remove water up to capacity.</li>
+                <li><strong>Trace:</strong> <code>Manifold B</code> connects to <code>FPSO</code>.</li>
+                <li><strong>Check 2:</strong> Does <code>FPSO</code> have space for the remaining fluid?
+                    <ul>
+                        <li><em>Yes:</em> Commit flow.</li>
+                        <li><em>No:</em> Reduce <code>Choke_Factor</code> further.</li>
+                    </ul>
+                </li>
+            </ol>
+
+            <h3 id="loss-attribution">B. Loss Attribution (The "Gap Analysis")</h3>
+            <p>When the simulator chokes a well, it doesn't just reduce the rate; it records "Blame".</p>
+            <ul>
+                <li>If <code>Well A</code> potential is 10k but flows 8k...</li>
+                <li>It checks <em>which</em> node forced the <code>alpha</code> reduction.</li>
+                <li>It adds 2k bbls to that Node's "Deferment Ledger" for that specific day.</li>
+                <li><strong>Result:</strong> The Stacked Area Chart shows exactly where you are losing money (e.g., "30% of loss is due to Manifold B Water Limit").</li>
+            </ul>
+        </section>
+
+        <section id="running">
+            <h2>4. How to Run</h2>
+            
+            <h3>Requirements</h3>
+            <p>Ensure you have the following in your <code>requirements.txt</code>:</p>
+            <pre><code>streamlit
+pandas
+numpy
+plotly
+matplotlib
+altair
+xlsxwriter
+openpyxl</code></pre>
+
+            <h3>Execution</h3>
+            <ol>
+                <li>Open your terminal/command prompt.</li>
+                <li>Navigate to the folder containing <code>app.py</code>.</li>
+                <li>Run the command:
+                    <pre><code>streamlit run app.py</code></pre>
+                </li>
+                <li>The application will open in your default browser.</li>
+                <li><strong>First Run:</strong> You will be prompted to upload a Config File. If you don't have one, click "Download Blank Template", fill it out, and upload it.</li>
+            </ol>
+        </section>
+
+        <footer>
+            <p>Field Development Planner Documentation | Generated by Gemini</p>
+        </footer>
+    </main>
+</body>
+</html>
