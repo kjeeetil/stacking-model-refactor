@@ -15,6 +15,7 @@
 !view_simulation.py
 !view_topology.py
 !view_inspector.py
+!documentation.html
 
 # 4. Whitelist the gitignore file itself
 !.gitignore
