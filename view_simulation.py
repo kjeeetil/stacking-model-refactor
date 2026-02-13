@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 import plotly.colors as pc
 import pandas as pd
 import numpy as np
+from typing import Dict, Any, List
 import logic_io
 
 def render(res_df, def_df, snap, network_config, well_data=None):
@@ -24,6 +25,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
 
     # Prepare Data
     try:
+        # CALENDAR RATES (For Totals & Economics)
         df_oil = res_df.pivot(index='Step', columns='Well', values='Actual_Oil').fillna(0)
         df_wat = res_df.pivot(index='Step', columns='Well', values='Actual_Wat').fillna(0)
         df_liq = res_df.pivot(index='Step', columns='Well', values='Actual_Liq').fillna(0)
@@ -33,6 +35,17 @@ def render(res_df, def_df, snap, network_config, well_data=None):
         else:
             df_gas = pd.DataFrame(0.0, index=df_oil.index, columns=df_oil.columns)
 
+        # STREAM DAY RATES (For Capacity Checks)
+        # These reflect the daily rate if the well was up 100% of the time (after network choking).
+        if 'StreamDay_Oil' in res_df.columns:
+            df_oil_sd = res_df.pivot(index='Step', columns='Well', values='StreamDay_Oil').fillna(0)
+            df_liq_sd = res_df.pivot(index='Step', columns='Well', values='StreamDay_Liq').fillna(0)
+            df_wat_sd = res_df.pivot(index='Step', columns='Well', values='StreamDay_Wat').fillna(0)
+            df_gas_sd = res_df.pivot(index='Step', columns='Well', values='StreamDay_Gas').fillna(0)
+        else:
+            # Fallback for old results
+            df_oil_sd, df_liq_sd, df_wat_sd, df_gas_sd = df_oil, df_liq, df_wat, df_gas
+        
     except Exception as e:
         st.error(f"Error processing simulation data: {e}")
         return
@@ -66,7 +79,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
                 mode='lines',
                 name=w,
                 stackgroup='one', 
-                line=dict(width=0.5, color=well_colors[i]),
+                line={'width': 0.5, 'color': well_colors[i]},
                 fillcolor=well_colors[i]
             ))
 
@@ -77,7 +90,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
                 y=[limit_val, limit_val],
                 mode='lines',
                 name='Capacity',
-                line=dict(color='red' if not is_gas else '#d35400', width=2, dash='dash')
+                line={'color': 'red' if not is_gas else '#d35400', 'width': 2, 'dash': 'dash'}
             ))
 
         fig.update_layout(
@@ -85,10 +98,10 @@ def render(res_df, def_df, snap, network_config, well_data=None):
             xaxis_title="Time (Months)",
             yaxis_title=y_label,
             height=280,
-            margin=dict(l=20, r=20, t=30, b=20),
+            margin={'l': 20, 'r': 20, 't': 30, 'b': 20},
             hovermode='x unified',
             showlegend=True,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            legend={'orientation': "h", 'yanchor': "bottom", 'y': 1.02, 'xanchor': "right", 'x': 1}
         )
         return fig
 
@@ -106,17 +119,17 @@ def render(res_df, def_df, snap, network_config, well_data=None):
     
     # 1. Oil & Liquid
     c1, c2 = st.columns(2)
-    c1.plotly_chart(create_stack_plot(df_oil, lim_oil, "Oil Production", "Green", "stb/d"), use_container_width=True)
-    c2.plotly_chart(create_stack_plot(df_liq, lim_liq, "Liquid Production", "Blue", "bbl/d"), use_container_width=True)
+    c1.plotly_chart(create_stack_plot(df_oil_sd, lim_oil, "Oil Production (SD)", "Green", "stb/d"), use_container_width=True)
+    c2.plotly_chart(create_stack_plot(df_liq_sd, lim_liq, "Liquid Production (SD)", "Blue", "bbl/d"), use_container_width=True)
     
     # 2. Water & Gas
     c3, c4 = st.columns(2)
-    c3.plotly_chart(create_stack_plot(df_wat, lim_wat, "Water Production", "Cyan", "bbl/d"), use_container_width=True)
+    c3.plotly_chart(create_stack_plot(df_wat_sd, lim_wat, "Water Production (SD)", "Cyan", "bbl/d"), use_container_width=True)
     
     # Only show Gas if relevant
-    total_gas = df_gas.sum().sum()
+    total_gas = df_gas_sd.sum().sum()
     if total_gas > 1.0 or lim_gas < 9e8:
-        c4.plotly_chart(create_stack_plot(df_gas, lim_gas, "Gas Production", "Orange", "mcf/d", is_gas=True), use_container_width=True)
+        c4.plotly_chart(create_stack_plot(df_gas_sd, lim_gas, "Gas Production (SD)", "Orange", "mcf/d", is_gas=True), use_container_width=True)
     else:
         c4.info("No significant Gas production or limits defined.")
 
@@ -229,14 +242,14 @@ def render(res_df, def_df, snap, network_config, well_data=None):
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(x=x_data, y=y_data, mode='lines', line=dict(color=color, width=1.5), fill='tozeroy', name=title))
                 
-                y_axis_cfg = dict(visible=False, fixedrange=True)
+                y_axis_cfg: Dict[str, Any] = {'visible': False, 'fixedrange': True}
                 if y_min is not None and y_max is not None:
                     y_axis_cfg['range'] = [y_min, y_max]
 
                 fig.update_layout(
-                    margin=dict(l=0, r=0, t=0, b=0),
+                    margin={'l': 0, 'r': 0, 't': 0, 'b': 0},
                     height=50,
-                    xaxis=dict(visible=False, fixedrange=True),
+                    xaxis={'visible': False, 'fixedrange': True},
                     yaxis=y_axis_cfg,
                     paper_bgcolor='rgba(0,0,0,0)',
                     plot_bgcolor='rgba(0,0,0,0)',

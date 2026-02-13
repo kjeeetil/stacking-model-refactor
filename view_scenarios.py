@@ -1,12 +1,14 @@
-import streamlit as st
-import pandas as pd
+import streamlit as st # type: ignore
+import pandas as pd # type: ignore
+import numpy as np # type: ignore
+from logic_units import parse_availability # type: ignore
 import copy
 import time
-import plotly.express as px
-import plotly.graph_objects as go
-import logic_sim
-import logic_econ
-import logic_io
+import plotly.express as px # type: ignore
+import plotly.graph_objects as go # type: ignore
+import logic_sim # type: ignore
+import logic_econ # type: ignore
+import logic_io # type: ignore
 
 def render(well_data, active_schedule):
     col_scen, col_run = st.columns([1, 1])
@@ -47,8 +49,8 @@ def render(well_data, active_schedule):
         if col_sv.button("Save Scenario") and s_name:
             rules = []
             for r in st.session_state['draft_df'].to_dict('records'):
-                if r['Category'] == 'Global Economics': rules.append(f"{r['Entity']}: {r['Value']}")
-                else: rules.append(f"{r['Entity']} {r['Attribute']}: {r['Value']}")
+                if r['Category'] == 'Global Economics': rules.append(f"{r['Entity']}: {r['Value']}") # type: ignore
+                else: rules.append(f"{r['Entity']} {r['Attribute']}: {r['Value']}") # type: ignore
             def_str = " | ".join(rules)
             
             new_row = pd.DataFrame([{'Name': s_name, 'Definition': def_str, 'Status': 'Pending', 'NPV ($MM)': None, 'Rec %': None}])
@@ -139,7 +141,7 @@ def render(well_data, active_schedule):
                             node_found = False
                             for n in temp_net:
                                 if target.startswith(n['name']):
-                                    attr = target[len(n['name']):].strip()
+                                    attr: str = target[len(n['name']):].strip() # type: ignore
                                     if attr == "Oil Limit": n['lim_oil'] = val; node_found = True
                                     elif attr == "Water Limit": n['lim_wat'] = val; node_found = True
                                     elif attr == "Liquid Limit": n['lim_liq'] = val; node_found = True
@@ -147,9 +149,9 @@ def render(well_data, active_schedule):
                                     elif attr == "Sink Capacity": n['lim_sink'] = val; node_found = True
                             if node_found: continue
 
-                            w_parts = target.split()
+                            w_parts: List[str] = target.split() # type: ignore
                             if len(w_parts) >= 2:
-                                w_attr = w_parts[-1]; w_name = " ".join(w_parts[:-1])
+                                w_attr: str = w_parts[-1]; w_name = " ".join(w_parts[:-1]) # type: ignore
                                 if w_name in temp_wells.index and w_attr in ['Start_Month', 'Capex']:
                                     temp_wells.at[w_name, w_attr] = val
 

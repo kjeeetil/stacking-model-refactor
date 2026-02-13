@@ -200,8 +200,10 @@ with st.sidebar:
             cutoff = c4.number_input("Duration (Years)", value=st.session_state['cfg_econ'].get('cutoff_years', 20.0))
             
             c_av, c_xx = st.columns(2)
-            current_avail = st.session_state['cfg_econ'].get('availability', 1.0) * 100.0
-            avail_pct = c_av.number_input("Availability (%)", value=current_avail, min_value=0.0, max_value=100.0)
+            # Use text_input to support schedules (e.g. "95" or "2025-01-01; 90")
+            # Fallback to st.session_state['cfg_econ']['availability'] if raw not present
+            avail_val = st.session_state['cfg_econ'].get('availability_raw', st.session_state['cfg_econ'].get('availability', 1.0) * 100.0)
+            avail_str = c_av.text_input("Availability (%) or Schedule", value=str(avail_val))
             
             st.caption("Variable OPEX ($/bbl)")
             c5, c6 = st.columns(2)
@@ -215,7 +217,13 @@ with st.sidebar:
                 st.session_state['cfg_econ']['cutoff_years'] = cutoff
                 st.session_state['cfg_econ']['var_oil'] = vo
                 st.session_state['cfg_econ']['var_wat'] = vw
-                st.session_state['cfg_econ']['availability'] = avail_pct / 100.0
+                # Store as availability_raw so we can re-parse it
+                st.session_state['cfg_econ']['availability_raw'] = avail_str
+                # Keep a numeric fallback for legacy/economics if simple
+                try: 
+                    st.session_state['cfg_econ']['availability'] = float(avail_str.replace('%','')) / 100.0
+                except: 
+                    st.session_state['cfg_econ']['availability'] = 1.0
                 st.rerun()
 
 # --- TABS ---
@@ -236,12 +244,28 @@ with tab_sim:
         # Run Button
         if st.button("▶️ Run Simulation"):
             with st.spinner("Running simulation..."):
+                # 1. Determine Project Start Date (min of all well starts)
+                start_date = None
+                if well_data:
+                    all_dates = []
+                    for wd in well_data.values():
+                        if 'Unified_Date' in wd.columns: all_dates.append(wd['Unified_Date'].min())
+                    if all_dates: start_date = min(all_dates)
+                
+                # 2. Parse Availability into Array
+                raw_avail = st.session_state['cfg_econ'].get('availability_raw', st.session_state['cfg_econ'].get('availability', 1.0))
+                total_steps = int(st.session_state['cfg_econ'].get('cutoff_years', 20) * 12) + 1
+                
+                # Import here to avoid circularity if needed, or rely on logic_io
+                parsed_avail = logic_io.parse_availability(raw_avail, total_steps, start_date)
+                
+                # 3. RUN
                 res_df, def_df, snap = logic_sim.run_simulation_network(
                     well_data, 
                     active_schedule,
                     st.session_state['network'],
                     duration_years=st.session_state['cfg_econ'].get('cutoff_years', 20),
-                    availability=st.session_state['cfg_econ'].get('availability', 1.0)
+                    availability=parsed_avail
                 )
                 st.session_state['sim_results'] = (res_df, def_df, snap)
         

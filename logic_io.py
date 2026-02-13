@@ -14,6 +14,8 @@ import logic_units as units
 # Factors moved to logic_units
 LIQUID_FACTORS = units.LIQUID_FACTORS
 GAS_FACTORS = units.GAS_FACTORS
+# Import parse_availability
+from logic_units import parse_availability
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
@@ -108,14 +110,23 @@ def load_config_file(uploaded_file):
                     econ_df.columns = ['Param', 'Value'] + list(econ_df.columns[2:])
                     econ_df.set_index('Param', inplace=True)
                     def get_val(key, default):
-                        try: return float(econ_df.loc[key, 'Value'])
+                        try:
+                            val = econ_df.loc[key, 'Value']
+                            return float(val) if not isinstance(val, str) else default
                         except: return default
+                    
+                    def get_raw(key, default):
+                        try: return econ_df.loc[key, 'Value']
+                        except: return default
+                    
+                    raw_avail = get_raw('Availability (%)', 100.0)
+                    
                     data['cfg_econ'] = {
                         'oil_price': get_val('Oil Price', 70), 'discount': get_val('Discount Rate', 0.1),
                         'fixed': get_val('Fixed OPEX ($MM/yr)', 0), 'var_oil': get_val('Var Oil OPEX ($/bbl)', 0),
                         'var_wat': get_val('Var Water OPEX ($/bbl)', 0),
                         'cutoff_years': get_val('Simulation Duration (Years)', 20),
-                        'availability': get_val('Availability (%)', 100.0) / 100.0
+                        'availability_raw': raw_avail 
                     }
             except: pass
                 

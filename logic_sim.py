@@ -13,7 +13,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
     # Added Gas keys
     res_keys = ['Potential_Oil', 'Potential_Wat', 'Potential_Liq', 'Potential_Gas',
                 'Actual_Oil', 'Actual_Wat', 'Actual_Liq', 'Actual_Gas',
-                'Deferred_Oil', 'Deferred_Gas']
+                'Deferred_Oil', 'Deferred_Gas',
+                'StreamDay_Oil', 'StreamDay_Wat', 'StreamDay_Liq', 'StreamDay_Gas']
     
     results: Dict[str, Dict[str, Any]] = {} 
     all_wells = [str(w) for w in schedule_df.index]
@@ -29,9 +30,9 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
     node_idx_map = {nid: i for i, nid in enumerate(node_list)}
     n_nodes = len(node_list)
     
-    child_nodes = {nid: [] for nid in node_list}
-    direct_wells = {nid: [] for nid in node_list}
-    node_def = {n['id']: n for n in network_config}
+    child_nodes: Dict[str, List[str]] = {nid: [] for nid in node_list}
+    direct_wells: Dict[str, List[str]] = {nid: [] for nid in node_list}
+    node_def: Dict[str, Any] = {n['id']: n for n in network_config}
     
     for n in network_config:
         pid = n.get('parent')
@@ -41,11 +42,11 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
         if 'wells' in n:
              for well_id in n['wells']:
                  if well_id in all_wells:
-                     direct_wells[n['id']].append(str(well_id))
+                     direct_wells[n['id']].append(str(well_id)) # type: ignore
 
     subtree_wells = {nid: set() for nid in node_list}
     
-    def get_subtree(nid):
+    def get_subtree(nid: str) -> Set[str]:
         wells = set(direct_wells[nid])
         for c in child_nodes[nid]:
             wells.update(get_subtree(c))
@@ -92,11 +93,23 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
     
     # --- TIME LOOP ---
     days_per_step = 30.44
-    eff_days = days_per_step * availability
+    # eff_days was removed (availability is no longer time dilation)
     
+    # helper for availability
+    avail_arr = np.ones(total_steps)
+    if isinstance(availability, (np.ndarray, list)):
+        avail_arr = np.array(availability)
+        if len(avail_arr) < total_steps:
+            # Pad with last value
+            pad = np.full(total_steps - len(avail_arr), avail_arr[-1])
+            avail_arr = np.concatenate([avail_arr, pad])
+    else:
+        avail_arr = np.full(total_steps, float(availability))
+
     for t in range(total_steps):
+        t_avail = avail_arr[t]
         
-        # A. CALCULATE POTENTIALS
+        # A. CALCULATE POTENTIALS (Stream Day & Calendar)
         active_wells_ids: List[str] = []
         active_pots: List[Dict[str, float]] = []      
         step_pot_o = 0.0
@@ -108,23 +121,34 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 if curve:
                     cur_c = current_cum_oil[w] # type: ignore
                     if cur_c >= curve['max_cum_oil']: 
-                        o, w_r, g = 0.0, 0.0, 0.0
+                        o_sd, w_sd, g_sd = 0.0, 0.0, 0.0
                     else:
-                        o = np.interp(cur_c, curve['cum_o_axis'], curve['rate_o_vals'])
-                        w_r = np.interp(cur_c, curve['cum_o_axis'], curve['rate_w_vals'])
-                        g = np.interp(cur_c, curve['cum_o_axis'], curve['rate_g_vals'])
+                        o_sd = np.interp(cur_c, curve['cum_o_axis'], curve['rate_o_vals'])
+                        w_sd = np.interp(cur_c, curve['cum_o_axis'], curve['rate_w_vals'])
+                        g_sd = np.interp(cur_c, curve['cum_o_axis'], curve['rate_g_vals'])
                     
-                    l = o + w_r
+                    # STREAM DAY POTENTIAL (For network constraints)
+                    # We pass SD rates to Solver
                     
-                    results[w]['Potential_Oil'][t] = o # type: ignore
-                    results[w]['Potential_Wat'][t] = w_r # type: ignore
-                    results[w]['Potential_Liq'][t] = l # type: ignore
-                    results[w]['Potential_Gas'][t] = g # type: ignore
+                    l_sd = o_sd + w_sd
                     
-                    if l > 1e-6 or g > 1e-6:
+                    # Store SD Potentials for visualization? 
+                    # User wants to know "Deferred"
+                    # Deferred is usually Capacity - Actual
+                    # If Capacity is reduced by availability, it's not "Deferred" in standard sense, 
+                    # but user asked to maintain stream day rates as capacity.
+                    # So Potential = SD Rate.
+                    
+                    results[w]['Potential_Oil'][t] = o_sd # type: ignore
+                    results[w]['Potential_Wat'][t] = w_sd # type: ignore
+                    results[w]['Potential_Liq'][t] = l_sd # type: ignore
+                    results[w]['Potential_Gas'][t] = g_sd # type: ignore
+                    
+                    if l_sd > 1e-6 or g_sd > 1e-6:
                         active_wells_ids.append(w)
-                        active_pots.append({'o': o, 'w': w_r, 'g': g})
-                        step_pot_o += float(o) # type: ignore
+                        # Solver sees STREAM DAY rates
+                        active_pots.append({'o': o_sd, 'w': w_sd, 'g': g_sd})
+                        step_pot_o += float(o_sd) # type: ignore
 
         n_active_wells = len(active_wells_ids)
         
@@ -187,7 +211,7 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 n_idx_global = node_idx_map[nid] # type: ignore
                 y_idx = n_x + n_idx_global
                 
-                nd = node_def[nid]
+                nd = node_def[nid] # type: ignore
                 lim_o = float(nd.get('lim_oil', 1e9))
                 lim_w = float(nd.get('lim_wat', 1e9))
                 lim_l = float(nd.get('lim_liq', 1e9))
@@ -268,21 +292,43 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 pot = active_pots[i]
                 last_choke[w] = choke
                 
-                act_o = pot['o'] * choke
-                act_w = pot['w'] * choke
-                act_g = pot['g'] * choke
-                act_l = act_o + act_w
+                # Stream Day Actuals (What the network flows if it were running)
+                act_o_sd = pot['o'] * choke
+                act_w_sd = pot['w'] * choke
+                act_g_sd = pot['g'] * choke
+                act_l_sd = act_o_sd + act_w_sd
                 
-                results[w]['Actual_Oil'][t] = act_o # type: ignore
-                results[w]['Actual_Wat'][t] = act_w # type: ignore
-                results[w]['Actual_Liq'][t] = act_l # type: ignore
-                results[w]['Actual_Gas'][t] = act_g # type: ignore
+                # Calendar Actuals (What we produce over the month including downtime)
+                act_o_cal = act_o_sd * t_avail
+                act_w_cal = act_w_sd * t_avail
+                act_g_cal = act_g_sd * t_avail
+                act_l_cal = act_l_sd * t_avail
                 
-                results[w]['Deferred_Oil'][t] = max(0.0, pot['o'] - act_o) # type: ignore
-                results[w]['Deferred_Gas'][t] = max(0.0, pot['g'] - act_g) # type: ignore
+                # Store CALENDAR Rates in Actual (Standard for Economics)
+                results[w]['Actual_Oil'][t] = act_o_cal # type: ignore
+                results[w]['Actual_Wat'][t] = act_w_cal # type: ignore
+                results[w]['Actual_Liq'][t] = act_l_cal # type: ignore
+                results[w]['Actual_Gas'][t] = act_g_cal # type: ignore
                 
-                current_cum_oil[w] += float(act_o) * eff_days # type: ignore
-                step_act_o += act_o
+                # For now, just ensuring 'Actual' is Calendar is the critical part for cumulative.
+                
+                # Deferment (Calendar Volume lost due to Network Constraints)
+                # = (Potential_SD - Actual_SD) * t_avail
+                # = (pot['o'] - act_o_sd) * t_avail
+                # OR (Potential_Cal - Actual_Cal)?
+                # If we use SD for capacity, then "Deferred" usually means network bottleneck.
+                # (pot - act_sd) is the rate restriction.
+                # The volume lost is that rate * avail * days.
+                
+                def_o_sd = max(0.0, pot['o'] - act_o_sd)
+                def_g_sd = max(0.0, pot['g'] - act_g_sd)
+                
+                results[w]['Deferred_Oil'][t] = def_o_sd * t_avail # type: ignore
+                results[w]['Deferred_Gas'][t] = def_g_sd * t_avail # type: ignore
+                
+                # Cumulative Update (Uses Calendar Volume)
+                current_cum_oil[w] += float(act_o_cal) * days_per_step # type: ignore
+                step_act_o += act_o_sd # Check constraint on SD basis
 
             if step_pot_o > 1e-3 and (step_act_o / step_pot_o) < 0.999: # type: ignore
                 constraint_history.append("Network Constraint")

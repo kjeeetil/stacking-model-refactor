@@ -53,13 +53,13 @@ def calculate_cashflow(sim_results, schedule_df, facilities_capex_total, econ_pa
     project_end = int(prod_data.index.max())
     full_timeline = pd.Index(range(project_start, project_end + 1), name='Step')
     
-    # 2. Map Production (APPLY AVAILABILITY)
+    # 2. Map Production
     field_prod = prod_data.reindex(full_timeline, fill_value=0.0)
     
     days = 30.44
-    # Actual Volume = Rate * Days * Availability
-    field_prod['Oil_Vol'] = field_prod['Actual_Oil'] * days * avail
-    field_prod['Wat_Vol'] = field_prod['Actual_Wat'] * days * avail
+    # Actual Volume = Rate * Days (Rate is already Calendar Rate from Simulation)
+    field_prod['Oil_Vol'] = field_prod['Actual_Oil'] * days 
+    field_prod['Wat_Vol'] = field_prod['Actual_Wat'] * days
     
     field_prod['Revenue_MM'] = (field_prod['Oil_Vol'] * econ_params['oil_price']) / 1e6
     
@@ -126,9 +126,9 @@ def calculate_well_economics(sim_results, schedule_df, well_objects, econ_params
             capex = float(raw) if raw else 0.0
         except: capex = 0.0
         
-        # Apply Availability
-        oil_v = w_res['Actual_Oil'] * days * avail
-        wat_v = w_res['Actual_Wat'] * days * avail
+        # Apply Availability (Already in Actual_Oil)
+        oil_v = w_res['Actual_Oil'] * days
+        wat_v = w_res['Actual_Wat'] * days
         
         rev = (oil_v * econ_params['oil_price']) / 1e6
         opex = (oil_v * econ_params['var_oil_opex'] + wat_v * econ_params['var_wat_opex']) / 1e6
