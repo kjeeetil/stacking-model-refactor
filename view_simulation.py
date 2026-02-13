@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 import plotly.colors as pc
 import pandas as pd
 import numpy as np
+import logic_io
 
 def render(res_df, def_df, snap, network_config, well_data=None):
     """
@@ -93,6 +94,15 @@ def render(res_df, def_df, snap, network_config, well_data=None):
 
     # --- RENDER CHARTS ---
     st.subheader("Simulation Results")
+    
+    # Download Button
+    excel_data = logic_io.convert_df_to_excel(res_df, deferment_df=def_df)
+    st.download_button(
+        label="📥 Download Results (Excel)",
+        data=excel_data,
+        file_name="simulation_results.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     
     # 1. Oil & Liquid
     c1, c2 = st.columns(2)

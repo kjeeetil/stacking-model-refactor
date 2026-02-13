@@ -210,6 +210,16 @@ def render(well_data, active_schedule):
             m2.metric("Recovery Factor", f"{data['rf']:.1f}%")
             m3.metric("Oil Price Used", f"${data['ep']['oil_price']}/bbl")
             
+            # Download Button
+            if 'scenario_results' in st.session_state and sel_dash in st.session_state['scenario_results']:
+                st.download_button(
+                    label=f"📥 Download {sel_dash} (Excel)",
+                    data=st.session_state['scenario_results'][sel_dash],
+                    file_name=f"sensitivity_{sel_dash}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"dl_{sel_dash}"
+                )
+            
             tab_prod, tab_well = st.tabs(["Production Profiles", "Well Performance"])
             
             with tab_prod:
