@@ -2,6 +2,7 @@
 import pandas as pd # type: ignore
 import numpy as np # type: ignore
 import scipy.optimize as opt # type: ignore
+from logic_units import parse_availability # type: ignore
 from typing import Any, Dict, List, Set
 
 def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_config: List[Any], duration_years: float=20, availability: float=1.0):

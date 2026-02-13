@@ -9,13 +9,13 @@ from typing import Any, Dict
 
 # Constants
 # Constants
-import logic_units as units
+import logic_units as units # type: ignore
 
 # Factors moved to logic_units
 LIQUID_FACTORS = units.LIQUID_FACTORS
 GAS_FACTORS = units.GAS_FACTORS
 # Import parse_availability
-from logic_units import parse_availability
+from logic_units import parse_availability # type: ignore
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
@@ -354,6 +354,7 @@ def load_config_file(uploaded_file):
                                 
                                 # Store optimized data
                                 if cfg.get('Availability'):
+                                    # type: ignore
                                     monthly_df['Availability_Raw'] = str(cfg['Availability'])
                                     
                                 loaded_data[pname] = monthly_df

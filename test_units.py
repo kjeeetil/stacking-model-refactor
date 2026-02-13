@@ -1,5 +1,5 @@
-import pandas as pd
-import logic_io
+import pandas as pd # type: ignore
+import logic_io # type: ignore
 
 def test_unit_conversion():
     # Setup Logic IO Factors (already done in logic_io.py import)

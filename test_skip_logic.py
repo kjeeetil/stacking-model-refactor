@@ -1,7 +1,7 @@
-import pandas as pd
+import pandas as pd # type: ignore
 import os
 import io
-import logic_io
+import logic_io # type: ignore
 
 def test_skip_broken_profile():
     print("Testing skip logic for broken profile...")

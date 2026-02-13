@@ -1,8 +1,8 @@
-import pandas as pd
+import pandas as pd # type: ignore
 import os
 import io
 import time
-import logic_io
+import logic_io # type: ignore
 
 def test_optimization():
     print("Testing file loading optimization...")

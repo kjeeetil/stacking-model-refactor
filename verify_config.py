@@ -1,4 +1,4 @@
-import logic_io
+import logic_io # type: ignore
 import pandas as pd # type: ignore
 import io
 

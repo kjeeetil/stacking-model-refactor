@@ -1,8 +1,8 @@
 import unittest
-import pandas as pd
-import numpy as np
-from logic_units import parse_availability
-import logic_sim
+import pandas as pd # type: ignore
+import numpy as np # type: ignore
+from logic_units import parse_availability # type: ignore
+import logic_sim # type: ignore
 
 class TestAvailabilityValues(unittest.TestCase):
     def test_availability_simulation(self):
