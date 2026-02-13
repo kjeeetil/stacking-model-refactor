@@ -198,6 +198,7 @@ def load_config_file(uploaded_file):
                             'Gas': row.get('Gas') if pd.notna(row.get('Gas')) else None,
                             'Liquid_Unit': row.get('Liquid_Unit', 'stb/d') if pd.notna(row.get('Liquid_Unit')) else 'stb/d',
                             'Gas_Unit': row.get('Gas_Unit', 'mcf/d') if pd.notna(row.get('Gas_Unit')) else 'mcf/d',
+                            'Availability': row.get('Availability', None) if pd.notna(row.get('Availability')) else None,
                             'Skip': int(row.get('Skip', 0)) if pd.notna(row.get('Skip')) else 0,
                             'Source_File': str(row.get('Source_File', '')).strip() if pd.notna(row.get('Source_File')) else None
                         }
@@ -352,6 +353,9 @@ def load_config_file(uploaded_file):
                                 monthly_df = raw_df[cols_to_resample].resample('MS').mean().fillna(0).reset_index()
                                 
                                 # Store optimized data
+                                if cfg.get('Availability'):
+                                    monthly_df['Availability_Raw'] = str(cfg['Availability'])
+                                    
                                 loaded_data[pname] = monthly_df
                                 
                             except Exception as e:
@@ -489,6 +493,7 @@ def get_template_config():
             'Gas': ['Gas Rate (scf/d)', 'Gas Rate (scf/d)'],
             'Liquid_Unit': ['stb/d', 'stb/d'],
             'Gas_Unit': ['mcf/d', 'mcf/d'],
+            'Availability': ['100%', '2025-01-01; 95%'], # Added per-profile availability
             'Skip': [0, 0]
         }).to_excel(writer, sheet_name='Profile_Config', index=False)
 

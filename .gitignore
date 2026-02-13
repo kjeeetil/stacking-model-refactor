@@ -18,5 +18,13 @@
 !documentation.html
 !logic_units.py
 
-# 4. Whitelist the gitignore file itself
+# 4. Whitelist test and verification files
+!test_*.py
+!verify_*.py
+
+# 5. Whitelist test framework files
+!run_tests.py
+!pytest.ini
+
+# 6. Whitelist the gitignore file itself
 !.gitignore

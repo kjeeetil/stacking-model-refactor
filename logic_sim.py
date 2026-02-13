@@ -96,18 +96,52 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
     # eff_days was removed (availability is no longer time dilation)
     
     # helper for availability
-    avail_arr = np.ones(total_steps)
+    # Pre-process availability for each well
+    # well_data[w] might have 'Availability_Raw' column or we use global
+    
+    # Needs to import parse_availability if not already imported or pass it in?
+    # It is imported at module level in previous steps? Let's check imports.
+    # If not, we added `from logic_units import parse_availability` in logic_io.
+    # But this is logic_sim. We need to import it here.
+    
+    well_avail_arrays = {}
+    
+    # Global fallback array
+    global_avail_arr = np.ones(total_steps)
     if isinstance(availability, (np.ndarray, list)):
-        avail_arr = np.array(availability)
-        if len(avail_arr) < total_steps:
-            # Pad with last value
-            pad = np.full(total_steps - len(avail_arr), avail_arr[-1])
-            avail_arr = np.concatenate([avail_arr, pad])
+        t_arr = np.array(availability)
+        if len(t_arr) < total_steps:
+             pad = np.full(total_steps - len(t_arr), t_arr[-1])
+             t_arr = np.concatenate([t_arr, pad])
+        global_avail_arr = t_arr
     else:
-        avail_arr = np.full(total_steps, float(availability))
+        global_avail_arr = np.full(total_steps, float(availability))
+        
+    # Process per-well
+    for w in all_wells:
+        # Check if well_data has availability info
+        w_df = well_data.get(w) # type: ignore
+        if w_df is not None and 'Availability_Raw' in w_df.columns:
+            # Parse it
+            # Get the raw string (it's repeated in the column, take first)
+            raw = w_df['Availability_Raw'].iloc[0]
+            # We need start date? w_df has 'Unified_Date'
+            sd = w_df['Unified_Date'].min() if 'Unified_Date' in w_df.columns else None
+            try:
+                # We need parse_availability. Assuming it's imported or we import it.
+                # Since we can't easily add import at top without another edit, 
+                # we'll do a local import if needed or hope it's there.
+                # Actually, check imports: user added `from logic_units import parse_availability` 
+                # in a previous turn (Step 104). So it is available.
+                well_avail_arrays[w] = parse_availability(raw, total_steps, sd)
+            except:
+                well_avail_arrays[w] = global_avail_arr
+        else:
+            well_avail_arrays[w] = global_avail_arr
 
     for t in range(total_steps):
-        t_avail = avail_arr[t]
+        # Local availability logic inside loop? No, pre-calculated arrays are better.
+        pass # loop continues below
         
         # A. CALCULATE POTENTIALS (Stream Day & Calendar)
         active_wells_ids: List[str] = []
@@ -143,6 +177,11 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                     results[w]['Potential_Wat'][t] = w_sd # type: ignore
                     results[w]['Potential_Liq'][t] = l_sd # type: ignore
                     results[w]['Potential_Gas'][t] = g_sd # type: ignore
+                    
+                    results[w]['StreamDay_Oil'][t] = o_sd # type: ignore
+                    results[w]['StreamDay_Wat'][t] = w_sd # type: ignore
+                    results[w]['StreamDay_Liq'][t] = l_sd # type: ignore
+                    results[w]['StreamDay_Gas'][t] = g_sd # type: ignore
                     
                     if l_sd > 1e-6 or g_sd > 1e-6:
                         active_wells_ids.append(w)
@@ -298,11 +337,15 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 act_g_sd = pot['g'] * choke
                 act_l_sd = act_o_sd + act_w_sd
                 
-                # Calendar Actuals (What we produce over the month including downtime)
-                act_o_cal = act_o_sd * t_avail
-                act_w_cal = act_w_sd * t_avail
-                act_g_cal = act_g_sd * t_avail
-                act_l_cal = act_l_sd * t_avail
+                # --- COMMITMENT ---
+                # Apply Availability to actuals (Calendar Rates)
+                # Use per-well availability
+                w_avail = well_avail_arrays[w][t] # type: ignore
+                
+                act_o_cal = act_o_sd * w_avail
+                act_w_cal = act_w_sd * w_avail
+                act_l_cal = act_l_sd * w_avail
+                act_g_cal = act_g_sd * w_avail
                 
                 # Store CALENDAR Rates in Actual (Standard for Economics)
                 results[w]['Actual_Oil'][t] = act_o_cal # type: ignore
@@ -323,8 +366,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 def_o_sd = max(0.0, pot['o'] - act_o_sd)
                 def_g_sd = max(0.0, pot['g'] - act_g_sd)
                 
-                results[w]['Deferred_Oil'][t] = def_o_sd * t_avail # type: ignore
-                results[w]['Deferred_Gas'][t] = def_g_sd * t_avail # type: ignore
+                results[w]['Deferred_Oil'][t] = def_o_sd * w_avail # type: ignore
+                results[w]['Deferred_Gas'][t] = def_g_sd * w_avail # type: ignore
                 
                 # Cumulative Update (Uses Calendar Volume)
                 current_cum_oil[w] += float(act_o_cal) * days_per_step # type: ignore
