@@ -93,7 +93,10 @@ def get_export_buffer(df, freq, unit_system):
     elif freq == 'Monthly': r_key = 'MS' # Month Start
     else: r_key = 'YS' # Year Start
     
-    export_df = export_df.resample(r_key).mean().fillna(0)
+    
+    # Resample only numeric columns
+    numeric_cols = export_df.select_dtypes(include=[np.number]).columns
+    export_df = export_df[numeric_cols].resample(r_key).mean().fillna(0)
     
     # Unit Conversion for Export
     # Internal is BASE: Oil=stb/d, Gas=mcf/d
