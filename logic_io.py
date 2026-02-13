@@ -40,6 +40,16 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                 norm_df = units.normalize_profile(raw_df, cfg)
                 
                 if not norm_df.empty:
+                    # RESAMPLE to Monthly (required for simulation)
+                    if 'Unified_Date' in norm_df.columns:
+                        norm_df.set_index('Unified_Date', inplace=True)
+                        cols_to_resample = ['Unified_Oil', 'Unified_Water', 'Unified_Gas']
+                        # Use existing columns
+                        present_cols = [c for c in cols_to_resample if c in norm_df.columns]
+                        norm_df = norm_df[present_cols].resample('MS').mean().fillna(0.0).reset_index()
+
+                
+                if not norm_df.empty:
                     # Rename to internal names used by simulation engine
                     norm_df = norm_df.rename(columns={
                         'Unified_Oil': 'Oil_Rate',
@@ -291,87 +301,24 @@ def load_config_file(uploaded_file):
                         
                         if isinstance(cached_item, pd.DataFrame):
                             try:
-                                # Apply configurations and Resample to Monthly
-                                raw_df = cached_item.copy() # type: ignore
+                                # Store RAW data to allow Inspector to see original columns
+                                # We make a copy to ensure safety
+                                loaded_data[pname] = cached_item.copy()
                                 
-                                # Skip Rows
-                                skip = cfg.get('Skip', 0)
-                                if skip > 0: raw_df = raw_df.iloc[skip:]
+                                # Validate potential issues without modifying stored data
+                                # This ensures load_errors are populated if something is wrong
+                                # The actual resampling to monthly will happen in get_data_from_inspector
+                                # which will call units.normalize_profile
                                 
-                                # Parse Date
-                                d_col = cfg.get('Date')
-                                d_fmt = cfg.get('Date_Format')
-                                
-                                if d_col and d_col in raw_df.columns:
-                                    if d_fmt:
-                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], format=d_fmt, errors='coerce') # type: ignore
-                                    else:
-                                        raw_df['Unified_Date'] = pd.to_datetime(raw_df[d_col], errors='coerce') # type: ignore
-                                else:
-                                    # Fallback index? No, must have date col for resampling
-                                    if d_col == "(Index)":
-                                         raw_df['Unified_Date'] = raw_df.index # type: ignore
-                                    else:
-                                         raise ValueError(f"Date column '{d_col}' not found.")
-
-                                # Check strings before dropna
-                                if 'Unified_Date' not in raw_df.columns:
-                                     raise ValueError(f"CRITICAL: Unified_Date missing. d_col='{d_col}', Cols: {raw_df.columns.tolist()}")
-                                     
-                                raw_df = raw_df.dropna(subset=['Unified_Date'])
-                                
-                                # Unit Factors
-                                l_unit = cfg.get('Liquid_Unit', 'stb/d')
-                                g_unit = cfg.get('Gas_Unit', 'mcf/d')
-                                l_factor = LIQUID_FACTORS.get(l_unit, 1.0)
-                                g_factor = GAS_FACTORS.get(g_unit, 1.0)
-                                
-                                # Helper for robust numeric conversion
-                                def to_num(series):
-                                    return pd.to_numeric(series.astype(str).str.replace(',', ''), errors='coerce').fillna(0)
-                                
-                                # Process Columns (Convert & Rename)
-                                value_cols = []
-                                
-                                # Oil
-                                if cfg.get('Oil') and cfg['Oil'] in raw_df.columns:
-                                    raw_df['Unified_Oil'] = to_num(raw_df[cfg['Oil']]) * l_factor # type: ignore
-                                    value_cols.append('Unified_Oil')
-                                else:
-                                    raw_df['Unified_Oil'] = 0.0 # type: ignore # Ensure column exists
-                                    
-                                # Water
-                                if cfg.get('Water') and cfg['Water'] in raw_df.columns:
-                                    raw_df['Unified_Water'] = to_num(raw_df[cfg['Water']]) * l_factor # type: ignore
-                                    value_cols.append('Unified_Water')
-                                else:
-                                    raw_df['Unified_Water'] = 0.0 # type: ignore
-
-                                # Gas
-                                if cfg.get('Gas') and cfg['Gas'] in raw_df.columns:
-                                    raw_df['Unified_Gas'] = to_num(raw_df[cfg['Gas']]) * g_factor # type: ignore
-                                    value_cols.append('Unified_Gas')
-                                else:
-                                    raw_df['Unified_Gas'] = 0.0 # type: ignore
-
-                                # Resample to Monthly (MS - Month Start)
-                                raw_df.set_index('Unified_Date', inplace=True)
-                                
-                                # Resample Logic: Mean rate for the month
-                                # Ensure we only resample the Unified columns we care about
-                                cols_to_resample = ['Unified_Oil', 'Unified_Water', 'Unified_Gas']
-                                monthly_df = raw_df[cols_to_resample].resample('MS').mean().fillna(0).reset_index()
-                                
-                                # Store optimized data
-                                if cfg.get('Availability'):
-                                    # type: ignore
-                                    monthly_df['Availability_Raw'] = str(cfg['Availability'])
-                                    
-                                loaded_data[pname] = monthly_df
+                                # For now, just check if the profile can be normalized
+                                # Create a temporary copy for validation to avoid modifying cached_item
+                                temp_df_for_validation = cached_item.copy()
+                                units.normalize_profile(temp_df_for_validation, cfg)
                                 
                             except Exception as e:
-                                data['load_errors'].append(f"Error processing profile '{pname}': {str(e)}")
-                                load_success = False
+                                data['load_errors'].append(f"Profile '{pname}' config warning: {str(e)}")
+                                # Still store it so user can fix it in Inspector
+                                loaded_data[pname] = cached_item.copy()
                         
                         elif isinstance(cached_item, dict) and 'error' in cached_item:
                              data['load_errors'].append(f"Source loading error for '{pname}': {cached_item['error']}")
