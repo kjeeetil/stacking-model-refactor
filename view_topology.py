@@ -58,7 +58,7 @@ def render(well_data, active_schedule):
                     lo = st.number_input("Oil Limit (stb/d)", value=float(node.get('lim_oil', 1e9)))
                     lw = st.number_input("Water Limit (bbl/d)", value=float(node.get('lim_wat', 1e9)))
                     ll = st.number_input("Liquid Limit (bbl/d)", value=float(node.get('lim_liq', 1e9)))
-                    lg = st.number_input("Gas Limit (scf/d)", value=float(node.get('lim_gas', 1e9)))
+                    lg = st.number_input("Gas Limit (mcf/d)", value=float(node.get('lim_gas', 1e9)))
                     
                     st.markdown("---")
                     ls = st.number_input("Sink Cap (bbl/d)", value=float(node.get('lim_sink', 0.0)), help="Water removed at this node before export.")

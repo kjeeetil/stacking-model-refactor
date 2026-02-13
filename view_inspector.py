@@ -7,23 +7,11 @@ import io
 # ==============================================================================
 # CONFIG & CONSTANTS
 # ==============================================================================
-# Liquid Factors (Base: stb/d)
-LIQUID_FACTORS = {
-    'stb/d': 1.0,
-    'k bbl/d': 1000.0,
-    'sm3/d': 6.2898,   # 1 sm3 = 6.2898 bbl
-    'M sm3/d': 6289.8,
-    'kSm3/d': 6289.8   # Alias for M sm3/d
-}
+import logic_units as units
 
-# Gas Factors (Base: mcf/d)
-GAS_FACTORS = {
-    'mcf/d': 1.0,
-    'mmscf/d': 1000.0,
-    'sm3/d': 0.035315, # 1 sm3 = 35.315 scf = 0.035315 mcf
-    'kSm3/d': 35.315,   # 1000 sm3 = 35.315 mcf
-    'M sm3/d': 35315.0  # 1e6 sm3 = 35315 mcf
-}
+# Factors moved to logic_units
+LIQUID_FACTORS = units.LIQUID_FACTORS
+GAS_FACTORS = units.GAS_FACTORS
 
 # ==============================================================================
 # HELPER FUNCTIONS
@@ -42,74 +30,8 @@ def load_excel_files(uploaded_files):
     return staging
 
 def normalize_profile(df, map_cfg):
-    """
-    Standardizes dataframe to [Date, Oil, Water, Gas].
-    Converts everything to BASE units (Oil/Water -> stb/d, Gas -> mcf/d).
-    """
-    date_col = map_cfg.get('Date')
-    skip_n = map_cfg.get('Skip', 0)
-    
-    # Unit Factors
-    l_unit = map_cfg.get('Liquid_Unit', 'stb/d')
-    g_unit = map_cfg.get('Gas_Unit', 'mcf/d')
-    l_factor = LIQUID_FACTORS.get(l_unit, 1.0) # To stb/d
-    g_factor = GAS_FACTORS.get(g_unit, 1.0)    # To mcf/d
-
-    temp = df.copy()
-    
-    # 0. Check if already normalized (Optimization path)
-    if 'Unified_Date' in temp.columns:
-        # Ensure all required columns exist
-        for c in ['Unified_Oil', 'Unified_Water', 'Unified_Gas']:
-            if c not in temp.columns: temp[c] = 0.0
-        return temp
-
-    if skip_n > 0: temp = temp.iloc[skip_n:]
-    
-    # 1. Date Handling
-    # 1. Date Handling
-    if date_col == "(Index)":
-        temp['Unified_Date'] = temp.index
-    elif date_col in temp.columns:
-        d_fmt = map_cfg.get('Date_Format', None)
-        if d_fmt and str(d_fmt).strip():
-             temp['Unified_Date'] = pd.to_datetime(temp[date_col], format=str(d_fmt).strip(), errors='coerce')
-        else:
-             temp['Unified_Date'] = pd.to_datetime(temp[date_col], errors='coerce')
-             
-        # Fallback to numeric if datetime fails
-        if temp['Unified_Date'].isna().all():
-            temp['Unified_Date'] = pd.to_numeric(temp[date_col], errors='coerce').fillna(0)
-    else:
-        return pd.DataFrame()
-
-    # 2. Phase Handling
-    # Oil (Liquid)
-    col_o = map_cfg.get('Oil')
-    if col_o and col_o in temp.columns:
-        temp['Unified_Oil'] = pd.to_numeric(temp[col_o], errors='coerce').fillna(0.0) * l_factor
-    else:
-        temp['Unified_Oil'] = 0.0
-
-    # Water (Liquid)
-    col_w = map_cfg.get('Water')
-    if col_w and col_w in temp.columns:
-        temp['Unified_Water'] = pd.to_numeric(temp[col_w], errors='coerce').fillna(0.0) * l_factor
-    else:
-        temp['Unified_Water'] = 0.0
-
-    # Gas (Gas)
-    col_g = map_cfg.get('Gas')
-    if col_g and col_g in temp.columns:
-        temp['Unified_Gas'] = pd.to_numeric(temp[col_g], errors='coerce').fillna(0.0) * g_factor
-    else:
-        temp['Unified_Gas'] = 0.0
-
-    # Clean & Deduplicate
-    clean_df = temp[['Unified_Date', 'Unified_Oil', 'Unified_Water', 'Unified_Gas']].dropna(subset=['Unified_Date'])
-    clean_df = clean_df.groupby('Unified_Date', as_index=False).mean()
-    
-    return clean_df.sort_values('Unified_Date')
+    """Refers to centralized logic in logic_units."""
+    return units.normalize_profile(df, map_cfg)
 
 def calculate_economics(df, price, discount_rate, time_basis='Month'):
     """Calculates Economics using Mid-Period Discounting."""
@@ -246,10 +168,11 @@ def render():
                     else:
                         c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit")
                     
-                    c_u1, c_u2, c_skip = st.columns(3)
+                    c_u1, c_u2, c_skip, c_loc = st.columns(4)
                     l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()))
                     g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()))
                     skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0)
+                    locale = c_loc.selectbox("Number Format", ["US", "EU"], help="US: 1,000.00 | EU: 1.000,00")
                     
                     if st.form_submit_button("📥 Add Profile"):
                         st.session_state['inspector_loaded_data'][name] = df_prev
@@ -259,6 +182,7 @@ def render():
                             'Gas': None if g_col == "None" else g_col,
                             'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
                             'Date_Format': d_fmt if d_fmt else None,
+                            'Number_Format': locale,
                             'Sheet': sheet_in if sheet_in else None
                         }
                         st.success(f"Added {name}")
@@ -381,7 +305,9 @@ def render():
                              custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "")
                              if custom_d_fmt: new_d_fmt = custom_d_fmt
 
-                        skip_v = st.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
+                        c_skip, c_loc = st.columns(2)
+                        skip_v = c_skip.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
+                        new_loc = c_loc.selectbox("Number Format", ["US", "EU"], index=0 if curr_map.get('Number_Format', 'US') == 'US' else 1)
                         
                         if st.form_submit_button("💾 Update Configuration"):
                             # Preserve existing keys (like Source_File)
@@ -392,6 +318,7 @@ def render():
                                 'Gas': None if new_g == "None" else new_g,
                                 'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v,
                                 'Date_Format': new_d_fmt if new_d_fmt else None,
+                                'Number_Format': new_loc,
                                 'Sheet': new_sheet if new_sheet else None
                             })
                             st.session_state['inspector_column_map'][sel_prof] = updated_map

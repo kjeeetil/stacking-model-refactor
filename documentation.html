@@ -175,15 +175,16 @@
             <li><a href="#overview">1. Project Overview</a></li>
             <li><a href="#structure">File Structure</a></li>
             <li><a href="#modules">2. Module Documentation</a></li>
-            <li><a href="#app-py">app.py</a></li>
-            <li><a href="#logic-sim">logic_sim.py</a></li>
-            <li><a href="#logic-econ">logic_econ.py</a></li>
-            <li><a href="#logic-io">logic_io.py</a></li>
-            <li><a href="#view-modules">View Modules</a></li>
+            <li><a href="#view-topology">view_topology.py</a></li>
+            <li><a href="#view-simulation">view_simulation.py</a></li>
+            <li><a href="#view-inspector">view_inspector.py</a></li>
+            <li><a href="#view-scenarios">view_scenarios.py</a></li>
+            <li><a href="#logic-viz">logic_viz.py</a></li>
             <li><a href="#algorithms">3. Key Algorithms</a></li>
             <li><a href="#linear-programming">LP Allocation</a></li>
             <li><a href="#data-inspector-workflow">Data Inspector</a></li>
-            <li><a href="#running">4. How to Run</a></li>
+            <li><a href="#utilities">4. Utilities & Testing</a></li>
+            <li><a href="#running">5. How to Run</a></li>
         </ul>
     </nav>
 
@@ -240,10 +241,29 @@
                             Inspector.</td>
                     </tr>
                     <tr>
-                        <td><code>view_*.py</code></td>
-                        <td>🖼️ View Modules</td>
-                        <td>Modular UI components for Topology, Simulation Results, Scenario Manager, and Data
-                            Inspector.</td>
+                        <td><code>view_topology.py</code></td>
+                        <td>🖼️ View Module</td>
+                        <td>Interactive network topology visualization and node configuration.</td>
+                    </tr>
+                    <tr>
+                        <td><code>view_simulation.py</code></td>
+                        <td>🖼️ View Module</td>
+                        <td>Simulation results dashboard with stacked area plots and performance metrics.</td>
+                    </tr>
+                    <tr>
+                        <td><code>view_inspector.py</code></td>
+                        <td>🖼️ View Module</td>
+                        <td>Raw data uploader and unit normalization tool.</td>
+                    </tr>
+                    <tr>
+                        <td><code>view_scenarios.py</code></td>
+                        <td>🖼️ View Module</td>
+                        <td>Scenario manager for case persistence and sensitivity analysis.</td>
+                    </tr>
+                    <tr>
+                        <td><code>logic_viz.py</code></td>
+                        <td>📊 Viz Logic</td>
+                        <td>Backend logic for generating Sankey diagrams and complex charts.</td>
                     </tr>
                 </tbody>
             </table>
@@ -296,18 +316,51 @@
                         Inspector</strong> session state into the format required by the simulation engine.</li>
                 <li><code>load_config_file(...)</code>: Parses the Excel configuration, including new fields for Gas
                     Limits and profile name mappings.</li>
+                <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
+                    columns (Date, Oil, Water, Gas), and performing unit conversions to Base Units (stb/d, mcf/d).</li>
                 <li><strong>Persistence:</strong> Automatically captures Data Inspector mappings and profile
                     associations when saving the project configuration.</li>
             </ul>
 
-            <h3 id="view-modules">🖼️ View Modules (UI Layer)</h3>
-            <p>Modularized Streamlit components for specific application areas.</p>
+            <h3 id="view-topology">🖼️ view_topology.py (Network Builder)</h3>
+            <p>Visualizes the production network and allows for real-time hierarchy modifications.</p>
             <ul>
-                <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
-                    columns (Date, Oil, Water, Gas), and performing unit conversions.</li>
-                <li><strong>view_simulation.py:</strong> Renders the simulation results dashboard with stacked area
-                    plots for all phases and integrated limit lines.</li>
-                <li><strong>view_topology.py:</strong> Visualizes the production network and node hierarchies.</li>
+                <li><strong>Interactive Map:</strong> Uses the Sankey diagram from <code>logic_viz</code> to show flow
+                    distribution.</li>
+                <li><strong>Node Editing:</strong> UI for updating production limits (Oil, Gas, Water) and sink
+                    capacities directly.</li>
+            </ul>
+
+            <h3 id="view-simulation">🖼️ view_simulation.py (Results Dashboard)</h3>
+            <p>Renders the core simulation outputs after the LP engine completes its run.</p>
+            <ul>
+                <li><strong>Stacked Area Plots:</strong> Visualizes production for Oil, Water, Gas, and Liquid against
+                    facility limits.</li>
+                <li><strong>Sparklines:</strong> Micro-charts for quick well-by-well performance review.</li>
+            </ul>
+
+            <h3 id="view-inspector">🖼️ view_inspector.py (Data Normalizer)</h3>
+            <p>A dedicated tool for uploading raw Excel/CSV data and standardizing it.</p>
+            <ul>
+                <li><strong>Column Mapping:</strong> Users map heterogeneous headers (e.g., "Prod_Oil" vs "o_rate") to
+                    internal standards.</li>
+                <li><strong>Unit Conversion:</strong> Handles volumetric conversions (e.g., m3 to stb) on the fly.</li>
+            </ul>
+
+            <h3 id="view-scenarios">🖼️ view_scenarios.py (Case Manager)</h3>
+            <p>Manages multiple simulation cases and enables comparative studies.</p>
+            <ul>
+                <li><strong>Case Persistence:</strong> Save and load entire project states (Topology + Profiles).</li>
+                <li><strong>Sensitivity Analysis:</strong> Tools for batching simulations with varied parameters.</li>
+            </ul>
+
+            <h3 id="logic-viz">📊 logic_viz.py (Visualization Engine)</h3>
+            <p>Provides the charting logic that powers the View modules.</p>
+            <ul>
+                <li><code>plot_network_sankey(...)</code>: Generates the complex Sankey diagram used in the topology
+                    view, including constraint loss logic.</li>
+                <li><strong>Theming:</strong> Centralized Plotly styling and color palettes for consistent UI
+                    look-and-feel.</li>
             </ul>
         </section>
 
@@ -371,13 +424,43 @@
         <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
         <ul>
             <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
+            <li><strong>Date:</strong> 2026-01-01 ...</li>
+            <li><strong>Oil:</strong> Oil Rate (stb/d)</li>
+            <li><strong>Gas:</strong> Gas Rate (mcf/d)</li>
             <li><strong>Normalize:</strong> Users map heterogeneous columns and units to a unified standard.</li>
             <li><strong>Map:</strong> Wells in the schedule are linked to these normalized profiles by name, allowing
                 for rapid swapping and reconfiguration without modifying the underlying files.</li>
         </ul>
 
+        <section id="utilities">
+            <h2>4. Utilities & Testing</h2>
+            <p>Developer scripts for validation and automated testing of the allocation logic.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Script</th>
+                        <th>Scope</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>test_optimization.py</code></td>
+                        <td>Core LP engine validation against known benchmarks.</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_units.py</code></td>
+                        <td>Verification of unit conversion logic in <code>logic_io</code>.</td>
+                    </tr>
+                    <tr>
+                        <td><code>verify_config.py</code></td>
+                        <td>Checks <code>sim_config.xlsx</code> for structural integrity before simulation.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
         <section id="running">
-            <h2>4. How to Run</h2>
+            <h2>5. How to Run</h2>
 
             <h3>Requirements</h3>
             <p>Ensure you have the following in your <code>requirements.txt</code>:</p>

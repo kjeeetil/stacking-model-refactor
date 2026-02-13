@@ -9,123 +9,47 @@ from typing import Any, Dict
 
 # Constants
 # Constants
-LIQUID_FACTORS = {
-    'stb/d': 1.0,
-    'k bbl/d': 1000.0,
-    'sm3/d': 6.2898,   # 1 sm3 = 6.2898 bbl
-    'M sm3/d': 6289.8,
-    'kSm3/d': 6289.8   # Alias for M sm3/d
-}
+import logic_units as units
 
-GAS_FACTORS = {
-    'mcf/d': 1.0,
-    'mmscf/d': 1000.0,
-    'sm3/d': 0.035315, # 1 sm3 = 35.315 scf = 0.035315 mcf
-    'kSm3/d': 35.315,   # 1000 sm3 = 35.315 mcf
-    'M sm3/d': 35315.0  # 1e6 sm3 = 35315 mcf
-}
+# Factors moved to logic_units
+LIQUID_FACTORS = units.LIQUID_FACTORS
+GAS_FACTORS = units.GAS_FACTORS
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
     """
     well_data: Dict[str, Any] = {}
     report: Dict[str, Any] = {}
-    
-    # We need access to the normalizer, but it's in view_inspector. 
-    # To avoid circular imports, we can re-implement or pass the function.
-    # checking imports... view_inspector imports pandas.. logic_io imports pandas.
-    # It's better to duplicate the simple normalize logic here or move it to logic_io from view_inspector.
-    # For now, I'll implement a robust normalize here that matches view_inspector.
-    
-    # Liquid Factors (Base: stb/d)
-    LIQUID_FACTORS = {'stb/d': 1.0, 'k bbl/d': 1000.0, 'sm3/d': 6.2898, 'M sm3/d': 6289.8}
-    GAS_FACTORS = {
-        'mcf/d': 1.0, 
-        'mmscf/d': 1000.0, 
-        'sm3/d': 0.035315,
-        'kSm3/d': 35.315,
-        'M sm3/d': 35315.0
-    }
-
     valid_profiles = set(inspector_data.keys())
     
     for idx_val, row in schedule_df.iterrows():
         w_name = "Unknown" 
         try:
-            # Handle Well name from Index or Column
-            if 'Well' in row:
-                w_name = str(row['Well'])
-            else:
-                w_name = str(idx_val)
+            if 'Well' in row: w_name = str(row['Well'])
+            else: w_name = str(idx_val)
                 
-            profile_name = str(row['Profile']) # Changed from File to Profile
+            profile_name = str(row['Profile'])
             
             if profile_name in valid_profiles:
                 raw_df = inspector_data[profile_name]
                 cfg = inspector_map.get(profile_name, {})
                 
-                # NORMALIZE
-                # -------------------------------------------------
-                temp = raw_df.copy()
+                # NORMALIZE via centralized logic
+                norm_df = units.normalize_profile(raw_df, cfg)
                 
-                # Check for Pre-Normalized Data (Optimization)
-                if 'Unified_Date' in temp.columns:
-                    if 'Unified_Oil' in temp.columns: temp['Oil_Rate'] = temp['Unified_Oil']
-                    else: temp['Oil_Rate'] = 0.0
+                if not norm_df.empty:
+                    # Rename to internal names used by simulation engine
+                    norm_df = norm_df.rename(columns={
+                        'Unified_Oil': 'Oil_Rate',
+                        'Unified_Water': 'Water_Rate',
+                        'Unified_Gas': 'Gas_Rate'
+                    })
+                    norm_df['Liquid_Rate'] = norm_df['Oil_Rate'] + norm_df['Water_Rate']
                     
-                    if 'Unified_Water' in temp.columns: temp['Water_Rate'] = temp['Unified_Water']
-                    else: temp['Water_Rate'] = 0.0
-                    
-                    if 'Unified_Gas' in temp.columns: temp['Gas_Rate'] = temp['Unified_Gas']
-                    else: temp['Gas_Rate'] = 0.0
-                    
-                    temp['Liquid_Rate'] = temp['Oil_Rate'] + temp['Water_Rate']
-                    
-                    final_df = temp.dropna(subset=['Unified_Date']).sort_values('Unified_Date').fillna(0)
-                    well_data[w_name] = final_df
-                    report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(final_df)}
-                    continue
-
-                skip = cfg.get('Skip', 0)
-                if skip > 0: temp = temp.iloc[skip:]
-                
-                # Date
-                # Date
-                d_col = cfg.get('Date')
-                d_fmt = cfg.get('Date_Format', None)
-                
-                if d_col == "(Index)": temp['Unified_Date'] = temp.index
-                elif d_col in temp.columns: 
-                    if d_fmt and d_fmt.strip():
-                        # Use custom format if provided
-                        temp['Unified_Date'] = pd.to_datetime(temp[d_col], format=d_fmt, errors='coerce')
-                    else:
-                        # Auto-detect
-                        temp['Unified_Date'] = pd.to_datetime(temp[d_col], errors='coerce')
-                        
-                    if temp['Unified_Date'].isna().all():
-                        temp['Unified_Date'] = pd.to_numeric(temp[d_col], errors='coerce').fillna(0)
-                        
-                # Factors
-                lf = LIQUID_FACTORS.get(cfg.get('Liquid_Unit', 'stb/d'), 1.0)
-                gf = GAS_FACTORS.get(cfg.get('Gas_Unit', 'mcf/d'), 1.0)
-                
-                # Rates
-                if cfg.get('Oil') in temp.columns: temp['Oil_Rate'] = pd.to_numeric(temp[cfg['Oil']], errors='coerce').fillna(0) * lf
-                else: temp['Oil_Rate'] = 0.0
-                
-                if cfg.get('Water') in temp.columns: temp['Water_Rate'] = pd.to_numeric(temp[cfg['Water']], errors='coerce').fillna(0) * lf
-                else: temp['Water_Rate'] = 0.0
-
-                if cfg.get('Gas') in temp.columns: temp['Gas_Rate'] = pd.to_numeric(temp[cfg['Gas']], errors='coerce').fillna(0) * gf
-                else: temp['Gas_Rate'] = 0.0
-
-                temp['Liquid_Rate'] = temp['Oil_Rate'] + temp['Water_Rate']
-                
-                # Cleanup
-                final_df = temp.dropna(subset=['Unified_Date']).sort_values('Unified_Date').fillna(0)
-                well_data[w_name] = final_df
-                report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(final_df)}
+                    well_data[w_name] = norm_df
+                    report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(norm_df)}
+                else:
+                    report[w_name] = {'status': 'No Data', 'source': profile_name}
             else:
                 report[w_name] = {'status': 'Missing Profile', 'source': profile_name}
         except Exception as e:
@@ -529,9 +453,10 @@ def get_template_config():
                       'Active': [True, True], 'Start_Month': [1, 6], 'Capex ($MM)': [50, 50]}).to_excel(writer, sheet_name='Wells', index=False)
         
         # Added lim_gas to template
+        # Added lim_gas to template
         pd.DataFrame({
             'id': ['FPSO'], 'name': ['FPSO'], 'parent': [None], 
-            'lim_oil': [50000], 'lim_wat': [50000], 'lim_liq': [100000], 'lim_gas': [200000], 
+            'lim_oil': [50000], 'lim_wat': [50000], 'lim_liq': [100000], 'lim_gas': [200], 
             'wells': ['Well_A, Well_B']
         }).to_excel(writer, sheet_name='Network', index=False)
         
@@ -547,6 +472,7 @@ def get_template_config():
             'Sheet': ['', ''],
             'Date': ['', ''],
             'Date_Format': ['', ''],
+            'Number_Format': ['US', 'US'],
             'Oil': ['Oil Rate (stb/d)', 'Oil Rate (stb/d)'],
             'Water': ['Water Rate (bbl/d)', 'Water Rate (bbl/d)'],
             'Gas': ['Gas Rate (scf/d)', 'Gas Rate (scf/d)'],
@@ -563,7 +489,7 @@ def get_well_template():
         'Month': [1, 2, 3], 
         'Oil Rate (stb/d)': [15000, 14000, 13000], 
         'Water Rate (bbl/d)': [0, 50, 100],
-        'Gas Rate (scf/d)': [50000, 48000, 45000]
+        'Gas Rate (mcf/d)': [50, 48, 45]
     })
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer: df.to_excel(writer, index=False)

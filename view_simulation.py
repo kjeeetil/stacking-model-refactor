@@ -106,7 +106,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
     # Only show Gas if relevant
     total_gas = df_gas.sum().sum()
     if total_gas > 1.0 or lim_gas < 9e8:
-        c4.plotly_chart(create_stack_plot(df_gas, lim_gas, "Gas Production", "Orange", "mscf/d", is_gas=True), use_container_width=True)
+        c4.plotly_chart(create_stack_plot(df_gas, lim_gas, "Gas Production", "Orange", "mcf/d", is_gas=True), use_container_width=True)
     else:
         c4.info("No significant Gas production or limits defined.")
 
@@ -127,7 +127,7 @@ def render(res_df, def_df, snap, network_config, well_data=None):
         if 'Total_Deferred_Gas' in def_df.columns and def_df['Total_Deferred_Gas'].sum() > 1:
              fig_def.add_trace(go.Bar(
                 x=def_df.index, y=def_df['Total_Deferred_Gas'], 
-                name='Deferred Gas (mscf/d)', marker_color='#f39c12', visible='legendonly'
+                name='Deferred Gas (mcf/d)', marker_color='#f39c12', visible='legendonly'
             ))
 
         # Constraint Labels
