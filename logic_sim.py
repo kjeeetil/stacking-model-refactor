@@ -161,7 +161,9 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 # we'll do a local import if needed or hope it's there.
                 # Actually, check imports: user added `from logic_units import parse_availability` 
                 # in a previous turn (Step 104). So it is available.
-                well_avail_arrays[w] = parse_availability(raw, total_steps, sd, dates=dates)
+                # CRITICAL: For the simulation loop, we need an array of length `total_steps`.
+                # Do NOT pass `dates=dates` here as it would limit the length to the input profile length.
+                well_avail_arrays[w] = parse_availability(raw, total_steps, sd)
             except:
                 well_avail_arrays[w] = global_avail_arr
         else:
@@ -246,9 +248,12 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             
             for i in range(n_x):
                 pot = active_pots[i]
-                # Maximize weighted sum: c.T * x
-                # linprog minimizes c.T * x, so we negate coefficients
-                coeff = -(w_oil * pot['o'] + w_gas * pot['g'] + w_wat * pot['w'])
+                wid = active_wells_ids[i]
+                wa = well_avail_arrays[wid][t]
+                
+                # Maximize weighted sum of CALENDAR rates: c.T * x
+                # Coefficient = -(Weight * Pot_SD * Availability)
+                coeff = -(w_oil * pot['o'] * wa + w_gas * pot['g'] * wa + w_wat * pot['w'] * wa)
                 c[i] = coeff
                 
                 # Penalty for changing choke (Inertia)
@@ -314,9 +319,11 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 # C4. Liquid Limit
                 if lim_l < 9e8:
                     row_l = np.zeros(n_vars); row_l[y_idx] = 1.0
-                    for wid in subtree_wells[nid]: # type: ignore
+                    for wid in subtree_wells[nid]: 
                         if wid in well_idx_local:
-                            row_l[well_idx_local[wid]] = active_pots[well_idx_local[wid]]['o'] # type: ignore
+                            w_local = well_idx_local[wid]
+                            # Coeff is Pot_Oil * Choke (y_idx handles water)
+                            row_l[w_local] = active_pots[w_local]['o'] 
                     A_ub.append(row_l); b_ub.append(lim_l)
 
                 # C5. Gas Limit (New)
