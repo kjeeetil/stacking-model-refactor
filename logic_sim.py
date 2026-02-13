@@ -37,8 +37,11 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
         pid = n.get('parent')
         if pid and pid in child_nodes:
             child_nodes[pid].append(n['id'])
-            if w in all_wells:
-                direct_wells[n['id']].append(str(w)) # type: ignore
+            
+        if 'wells' in n:
+             for well_id in n['wells']:
+                 if well_id in all_wells:
+                     direct_wells[n['id']].append(str(well_id))
 
     subtree_wells = {nid: set() for nid in node_list}
     
