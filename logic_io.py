@@ -81,7 +81,11 @@ def load_config_file(uploaded_file):
         
         # 1. Wells
         if 'wells' in sheet_map:
-            try: data['cfg_wells'] = xl.parse(sheet_map['wells'])
+            try: 
+                df_w = xl.parse(sheet_map['wells'])
+                if 'Well' in df_w.columns:
+                    df_w['Well'] = df_w['Well'].astype(str).str.strip()
+                data['cfg_wells'] = df_w
             except Exception as e: return None, f"Error reading 'Wells': {str(e)}"
         else: return None, "Missing required sheet 'Wells'."
 
