@@ -126,6 +126,8 @@ def normalize_profile(df: pd.DataFrame, map_cfg: Dict[str, Any]) -> pd.DataFrame
         # If it's numeric, we keep it as is, but simulation usually expects datetime or step
         pass
 
+    return clean_df
+
 def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Timestamp] = None) -> np.ndarray:
     """
     Parses availability input into an array of factors (0.0 to 1.0) of length total_steps.
