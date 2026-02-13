@@ -494,7 +494,7 @@ def get_template_config():
             'Gas': ['Gas Rate (scf/d)', 'Gas Rate (scf/d)'],
             'Liquid_Unit': ['stb/d', 'stb/d'],
             'Gas_Unit': ['mcf/d', 'mcf/d'],
-            'Availability': ['100%', '2025-01-01; 95%'], # Added per-profile availability
+            'Availability': ['100%', '2025-01-01, 2026-01-01; 95%, 92%'], # Example with multiple dates and factors
             'Skip': [0, 0]
         }).to_excel(writer, sheet_name='Profile_Config', index=False)
 
