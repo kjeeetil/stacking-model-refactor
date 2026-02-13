@@ -305,9 +305,10 @@ def render():
                              custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "")
                              if custom_d_fmt: new_d_fmt = custom_d_fmt
 
-                        c_skip, c_loc = st.columns(2)
+                        c_skip, c_loc, c_avail = st.columns([1, 1, 2])
                         skip_v = c_skip.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
                         new_loc = c_loc.selectbox("Number Format", ["US", "EU"], index=0 if curr_map.get('Number_Format', 'US') == 'US' else 1)
+                        new_avail = c_avail.text_input("Availability (%) or Schedule", value=str(curr_map.get('Availability', '100%')))
                         
                         if st.form_submit_button("💾 Update Configuration"):
                             # Preserve existing keys (like Source_File)
@@ -319,7 +320,8 @@ def render():
                                 'Liquid_Unit': new_lu, 'Gas_Unit': new_gu, 'Skip': skip_v,
                                 'Date_Format': new_d_fmt if new_d_fmt else None,
                                 'Number_Format': new_loc,
-                                'Sheet': new_sheet if new_sheet else None
+                                'Sheet': new_sheet if new_sheet else None,
+                                'Availability': new_avail # Store availability string
                             })
                             st.session_state['inspector_column_map'][sel_prof] = updated_map
                             st.success("Updated!")
@@ -381,8 +383,55 @@ def render():
 
                     # Show Standardized Data (Base Units)
                     norm_preview = normalize_profile(df_raw, curr_map)
-                    st.caption("Standardized Data (Base Units: Oil=stb/d, Gas=mcf/d)")
-                    st.dataframe(norm_preview.head(50), use_container_width=True)
+                    
+                    if not norm_preview.empty:
+                        # 1. Parse Availability
+                        avail_str = curr_map.get('Availability', '100%')
+                        start_date = norm_preview['Unified_Date'].min()
+                        steps = len(norm_preview)
+                        
+                        avail_arr = units.parse_availability(avail_str, steps, start_date)
+                        norm_preview['Availability'] = avail_arr
+                        
+                        # 2. Calculate Calendar Rates
+                        norm_preview['Oil_Cal'] = norm_preview['Unified_Oil'] * avail_arr
+                        norm_preview['Gas_Cal'] = norm_preview['Unified_Gas'] * avail_arr
+                        norm_preview['Water_Cal'] = norm_preview['Unified_Water'] * avail_arr
+                        
+                        # 3. Visualization
+                        st.subheader("Standardized Profile Inspection")
+                        
+                        import plotly.graph_objects as go # type: ignore
+                        from plotly.subplots import make_subplots # type: ignore
+                        
+                        fig = make_subplots(specs=[[{"secondary_y": True}]])
+                        
+                        # Stream Day (Dashed)
+                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Oil'], 
+                                                 name='Oil (Stream Day)', line=dict(dash='dot', color='blue')), secondary_y=False)
+                        
+                        # Calendar Day (Solid)
+                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Oil_Cal'], 
+                                                 name='Oil (Calendar)', line=dict(color='blue')), secondary_y=False)
+                                                 
+                        # Gas if present
+                        if norm_preview['Unified_Gas'].sum() > 0:
+                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Gas'], 
+                                                      name='Gas (Stream Day)', line=dict(dash='dot', color='red')), secondary_y=False)
+                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Gas_Cal'], 
+                                                      name='Gas (Calendar)', line=dict(color='red')), secondary_y=False)
+
+                        # Availability (Secondary Axis)
+                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Availability'] * 100, 
+                                                 name='Availability (%)', line=dict(color='green', width=1), opacity=0.5), secondary_y=True)
+                        
+                        fig.update_yaxes(title_text="Rate", secondary_y=False)
+                        fig.update_yaxes(title_text="Availability (%)", secondary_y=True, range=[0, 105])
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                        
+                        st.caption("Standardized Data (Base Units: Oil=stb/d, Gas=mcf/d)")
+                        st.dataframe(norm_preview.head(50), use_container_width=True)
                     
                     st.caption("Raw Data (First 10 rows)")
                     st.dataframe(df_raw.head(10), use_container_width=True)
