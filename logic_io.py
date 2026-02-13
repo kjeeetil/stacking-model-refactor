@@ -121,12 +121,22 @@ def load_config_file(uploaded_file):
                     
                     raw_avail = get_raw('Availability (%)', 100.0)
                     
+                    # Numeric fallback for consistency with app.py
+                    numeric_avail = 1.0
+                    try:
+                        clean_avail = str(raw_avail).replace('%', '').strip()
+                        f_avail = float(clean_avail)
+                        numeric_avail = f_avail / 100.0 if f_avail > 1.0 else f_avail
+                    except:
+                        pass
+
                     data['cfg_econ'] = {
                         'oil_price': get_val('Oil Price', 70), 'discount': get_val('Discount Rate', 0.1),
                         'fixed': get_val('Fixed OPEX ($MM/yr)', 0), 'var_oil': get_val('Var Oil OPEX ($/bbl)', 0),
                         'var_wat': get_val('Var Water OPEX ($/bbl)', 0),
                         'cutoff_years': get_val('Simulation Duration (Years)', 20),
-                        'availability_raw': raw_avail 
+                        'availability_raw': raw_avail,
+                        'availability': numeric_avail
                     }
             except: pass
                 
