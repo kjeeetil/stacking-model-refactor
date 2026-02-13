@@ -373,8 +373,25 @@ def render():
                                 x_axis = df_raw[x_col]
                             else:
                                 x_axis = df_raw.index
-                                
-                            fig_raw = px.line(df_raw, x=x_axis, y=raw_plot_cols, title=f"Raw Data: {sel_prof}")
+                            
+                            # Use make_subplots for Dual Axis (Gas separate)
+                            fig_raw = make_subplots(specs=[[{"secondary_y": True}]])
+                            
+                            # Identify Gas Column
+                            gas_col = curr_map.get('Gas')
+                            
+                            for c in raw_plot_cols:
+                                is_gas = (c == gas_col)
+                                # Plot Gas on Secondary, everything else on Primary
+                                fig_raw.add_trace(
+                                    go.Scatter(x=x_axis, y=df_raw[c], name=c),
+                                    secondary_y=is_gas
+                                )
+                            
+                            fig_raw.update_yaxes(title_text="Liquid Rate", secondary_y=False)
+                            fig_raw.update_yaxes(title_text="Gas Rate", secondary_y=True)
+                            fig_raw.update_layout(title=f"Raw Data: {sel_prof}")
+                            
                             st.plotly_chart(fig_raw, use_container_width=True)
                         else:
                             st.info("No columns mapped for plotting.")
@@ -433,5 +450,20 @@ def render():
                         st.caption("Standardized Data (Base Units: Oil=stb/d, Gas=mcf/d)")
                         st.dataframe(norm_preview.head(50), use_container_width=True)
                     
-                    st.caption("Raw Data (First 10 rows)")
-                    st.dataframe(df_raw.head(10), use_container_width=True)
+                    st.caption("Raw Data (First 20 rows)")
+                    # Highlight 'Skip' rows
+                    skip_n = curr_map.get('Skip', 0)
+                    
+                    def highlight_skip(row):
+                         # If row index is integer and < skip_n, highlight
+                         # Check if index is supported
+                         try:
+                             if isinstance(row.name, int) and row.name < skip_n:
+                                 return ['background-color: #ffcccc'] * len(row)
+                         except:
+                             pass
+                         return [''] * len(row)
+                         
+                    # Show slightly more rows to verify skip behavior
+                    head_n = max(20, skip_n + 5)
+                    st.dataframe(df_raw.head(head_n).style.apply(highlight_skip, axis=1), use_container_width=True)

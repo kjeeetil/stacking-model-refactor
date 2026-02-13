@@ -147,7 +147,8 @@ def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Times
         s_val = str(val).strip()
         if ';' not in s_val:
             # Try scalar parse
-            clean_val = s_val.replace('%', '')
+            # Handle comma decimal (e.g. "96,0")
+            clean_val = s_val.replace('%', '').replace(',', '.')
             f_val = float(clean_val)
             if f_val > 1.0: f_val /= 100.0
             return np.full(total_steps, f_val)
