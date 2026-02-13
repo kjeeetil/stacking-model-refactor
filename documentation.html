@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -32,7 +33,7 @@
             overflow-y: auto;
             border-right: 1px solid var(--border-color);
             padding: 20px;
-            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.05);
         }
 
         nav h3 {
@@ -67,12 +68,13 @@
 
         /* Main Content */
         main {
-            margin-left: 290px; /* nav width + padding */
+            margin-left: 290px;
+            /* nav width + padding */
             padding: 40px;
             max-width: 900px;
             background-color: #fff;
             min-height: 100vh;
-            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
         }
 
         h1 {
@@ -105,7 +107,8 @@
             font-size: 0.95rem;
         }
 
-        th, td {
+        th,
+        td {
             border: 1px solid var(--border-color);
             padding: 12px;
             text-align: left;
@@ -163,6 +166,7 @@
         }
     </style>
 </head>
+
 <body>
 
     <nav>
@@ -175,10 +179,10 @@
             <li><a href="#logic-sim">logic_sim.py</a></li>
             <li><a href="#logic-econ">logic_econ.py</a></li>
             <li><a href="#logic-io">logic_io.py</a></li>
-            <li><a href="#logic-viz">logic_viz.py</a></li>
+            <li><a href="#view-modules">View Modules</a></li>
             <li><a href="#algorithms">3. Key Algorithms</a></li>
-            <li><a href="#network-path">Network Path Solver</a></li>
-            <li><a href="#loss-attribution">Loss Attribution</a></li>
+            <li><a href="#linear-programming">LP Allocation</a></li>
+            <li><a href="#data-inspector-workflow">Data Inspector</a></li>
             <li><a href="#running">4. How to Run</a></li>
         </ul>
     </nav>
@@ -190,7 +194,9 @@
         <section id="overview">
             <h2>1. Project Overview</h2>
             <p><strong>Application Type:</strong> Streamlit Web Application (Python)</p>
-            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by simulating production through a constrained network topology. It calculates physics (flow rates, bottlenecks, deferments) and economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by simulating production
+                through a constrained network topology. It calculates physics (flow rates, bottlenecks, deferments) and
+                economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
 
             <h3 id="structure">🗂️ File Structure</h3>
             <p>The project uses a flat, modular structure to separate concerns (UI vs. Physics vs. Finance).</p>
@@ -206,12 +212,14 @@
                     <tr>
                         <td><code>app.py</code></td>
                         <td>🎮 Controller</td>
-                        <td>Main entry point. Handles UI layout, session state, and user interaction.</td>
+                        <td>Main entry point. Orchestrates the Streamlit UI and integrates all view and logic modules.
+                        </td>
                     </tr>
                     <tr>
                         <td><code>logic_sim.py</code></td>
                         <td>⚙️ Physics Engine</td>
-                        <td>Contains the network flow solver, path tracing, and production calculation logic.</td>
+                        <td>Advanced simulation engine using <strong>Linear Programming (LP)</strong> for production
+                            allocation with gas constraints.</td>
                     </tr>
                     <tr>
                         <td><code>logic_econ.py</code></td>
@@ -221,12 +229,14 @@
                     <tr>
                         <td><code>logic_io.py</code></td>
                         <td>💾 I/O Handler</td>
-                        <td>Manages Excel file reading/writing and configuration template generation.</td>
+                        <td>Manages configuration persistence, Excel I/O, and profile extraction from the Data
+                            Inspector.</td>
                     </tr>
                     <tr>
-                        <td><code>logic_viz.py</code></td>
-                        <td>📊 Visualization</td>
-                        <td>Generates Plotly charts (Sankey diagrams) and Matplotlib plots.</td>
+                        <td><code>view_*.py</code></td>
+                        <td>🖼️ View Modules</td>
+                        <td>Modular UI components for Topology, Simulation Results, Scenario Manager, and Data
+                            Inspector.</td>
                     </tr>
                 </tbody>
             </table>
@@ -236,111 +246,120 @@
             <h2>2. Module Documentation</h2>
 
             <h3 id="app-py">🎮 app.py (The Orchestrator)</h3>
-            <p>This file initializes the application and stitches the modules together.</p>
+            <p>This file initializes the application and coordinates the high-level workflow via Tabs.</p>
             <ul>
-                <li><strong>State Management:</strong> Initializes <code>st.session_state</code> for the Network, Wells, and Scenarios.</li>
-                <li><strong>Initialization Prompt:</strong> Checks if a config file is loaded; if not, blocks execution and shows the "Upload" screen.</li>
-                <li><strong>Layout:</strong> Uses <code>st.sidebar</code> for inputs and <code>st.columns</code> for the main dashboard (Sankey + Simulation Results).</li>
-                <li><strong>Scenario Manager:</strong> Captures user inputs (e.g., changing "Oil Price") and loops through the simulation engine for batch processing.</li>
+                <li><strong>State Management:</strong> Maintains session state for the network, well schedule, and
+                    normalized profile data.</li>
+                <li><strong>Modular UI:</strong> Delegates rendering to <code>view_topology</code>,
+                    <code>view_simulation</code>, <code>view_scenarios</code>, and <code>view_inspector</code>.
+                </li>
+                <li><strong>Data Loading:</strong> Orchestrates the initial configuration upload and subsequent profile
+                    data processing.</li>
             </ul>
 
             <h3 id="logic-sim">⚙️ logic_sim.py (The Physics Engine)</h3>
-            <p>This is the heart of the application. It turns well potentials into actual production.</p>
+            <p>The heart of the simulation, utilizing mathematical optimization to handle multi-constraint networks.</p>
             <div class="callout">
-                <strong>Key Functions:</strong>
+                <strong>Key Features:</strong>
                 <ul>
-                    <li><code>load_well_data(file_map)</code>: Reads Excel profiles. Includes a "Healer" to standardize Water Cut (decimal vs percent) and clamps Water Cut to 0.99 to prevent infinite liquid errors.</li>
-                    <li><code>run_simulation_network(...)</code>: The main solver loop.
-                        <ul>
-                            <li><strong>Pre-Processing:</strong> Builds a "Path" for every well (e.g., Well -> Manifold -> Pipeline -> FPSO).</li>
-                            <li><strong>Time-Stepping:</strong> Iterates through months (0 to 300).</li>
-                            <li><strong>Greedy Allocation:</strong> Sorts wells by efficiency (Lowest Water Cut first).</li>
-                            <li><strong>Path Walking:</strong> Traces the path to the root for every well, calculating an <code>alpha</code> (0.0 to 1.0) based on the tightest constraint.</li>
-                            <li><strong>Sink Logic:</strong> Removes water from the stream at nodes with sink capacity before passing the load to the parent node.</li>
-                            <li><strong>Loss Attribution:</strong> Logs exactly which node caused a choke and how much oil was deferred.</li>
-                        </ul>
-                    </li>
+                    <li><strong>LP Solver:</strong> Uses <code>scipy.optimize.linprog</code> (HiGHS method) to solve
+                        production allocation at every time step.</li>
+                    <li><strong>Gas Constraints:</strong> Fully supports gas capacity limits (<code>lim_gas</code>)
+                        throughout the network hierarchy.</li>
+                    <li><strong>Inertia Handling:</strong> Includes a penalty in the objective function to minimize
+                        rapid changes in well chokes, reflecting real-world operational stability.</li>
+                    <li><strong>Weighted Objective:</strong> Prioritizes Oil maximization while allowing small weights
+                        for Gas and Water to ensure full resource utilization.</li>
                 </ul>
             </div>
 
             <h3 id="logic-econ">💰 logic_econ.py (The Financial Engine)</h3>
             <p>Handles all money-related calculations.</p>
             <ul>
-                <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex. Calculates Project NPV using the global discount rate.</li>
-                <li><code>calculate_well_economics(...)</code>: Isolates the stream for a single well. Includes Zero-Capex handling to prevent infinite ROI.</li>
-                <li><code>calculate_irr_robust(cashflows)</code>: Uses a <strong>Grid Search + Bisection Hybrid</strong> algorithm. It scans rates from -99% to +10,000% to find where NPV crosses zero, then uses Bisection to zoom in. It handles edge cases like money-losing wells (returns -1.0) or free-money wells (returns Inf).</li>
+                <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex. Calculates
+                    Project NPV using the global discount rate.</li>
+                <li><code>calculate_irr_robust(cashflows)</code>: Hybrid Grid Search + Bisection algorithm for robust
+                    IRR discovery.</li>
             </ul>
 
             <h3 id="logic-io">💾 logic_io.py (Data Handler)</h3>
-            <p>Ensures smooth data transfer between Excel and Python.</p>
+            <p>Bridges the UI state, external data sources, and the simulation engine.</p>
             <ul>
-                <li><code>get_template_config()</code>: Generates a valid blank Excel sheet with all required tabs.</li>
-                <li><code>convert_df_to_excel(...)</code>: Exports simulation results, including the new <strong>Bottleneck Losses</strong> tab.</li>
+                <li><code>get_data_from_inspector(...)</code>: Extracts and normalizes data from the <strong>Data
+                        Inspector</strong> session state into the format required by the simulation engine.</li>
+                <li><code>load_config_file(...)</code>: Parses the Excel configuration, including new fields for Gas
+                    Limits and profile name mappings.</li>
+                <li><strong>Persistence:</strong> Automatically captures Data Inspector mappings and profile
+                    associations when saving the project configuration.</li>
             </ul>
 
-            <h3 id="logic-viz">📊 logic_viz.py (Visualization)</h3>
-            <p>Handles graphical output.</p>
+            <h3 id="view-modules">🖼️ View Modules (UI Layer)</h3>
+            <p>Modularized Streamlit components for specific application areas.</p>
             <ul>
-                <li><code>plot_network_sankey(...)</code>: Draws the network topology using heavy stroke widths (30px) and large fonts (14pt) for readability. Connects Wells to Parent Nodes to the Root Node and finally to Export.</li>
-            </ul>
-        </section>
-
-        <section id="algorithms">
-            <h2>3. Key Algorithms Explained</h2>
-
-            <h3 id="network-path">A. The "Network Path" Solver</h3>
-            <p>Unlike simple simulators that just check "Total Liquid vs. Total Capacity", this tool models Physics.</p>
-            <ol>
-                <li><strong>Trace:</strong> <code>Well A</code> connects to <code>Manifold B</code>.</li>
-                <li><strong>Check 1:</strong> Does <code>Manifold B</code> have space?
-                    <ul>
-                        <li><em>Yes:</em> Flow continues.</li>
-                        <li><em>No:</em> Calculate <code>Choke_Factor</code>.</li>
-                    </ul>
-                </li>
-                <li><strong>Sink:</strong> <code>Manifold B</code> has a water sink. Remove water up to capacity.</li>
-                <li><strong>Trace:</strong> <code>Manifold B</code> connects to <code>FPSO</code>.</li>
-                <li><strong>Check 2:</strong> Does <code>FPSO</code> have space for the remaining fluid?
-                    <ul>
-                        <li><em>Yes:</em> Commit flow.</li>
-                        <li><em>No:</em> Reduce <code>Choke_Factor</code> further.</li>
-                    </ul>
-                </li>
-            </ol>
-
-            <h3 id="loss-attribution">B. Loss Attribution (The "Gap Analysis")</h3>
-            <p>When the simulator chokes a well, it doesn't just reduce the rate; it records "Blame".</p>
-            <ul>
-                <li>If <code>Well A</code> potential is 10k but flows 8k...</li>
-                <li>It checks <em>which</em> node forced the <code>alpha</code> reduction.</li>
-                <li>It adds 2k bbls to that Node's "Deferment Ledger" for that specific day.</li>
-                <li><strong>Result:</strong> The Stacked Area Chart shows exactly where you are losing money (e.g., "30% of loss is due to Manifold B Water Limit").</li>
+                <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
+                    columns (Date, Oil, Water, Gas), and performing unit conversions.</li>
+                <li><strong>view_simulation.py:</strong> Renders the simulation results dashboard with stacked area
+                    plots for all phases and integrated limit lines.</li>
+                <li><strong>view_topology.py:</strong> Visualizes the production network and node hierarchies.</li>
             </ul>
         </section>
+
+        <h3 id="algorithms">3. Key Algorithms Explained</h3>
+
+        <h3 id="linear-programming">A. Linear Programming Allocation</h3>
+        <p>The simulator uses a Linear Programming (LP) approach to solve the allocation problem at each time step. This
+            allows for simultaneous handling of multiple constraints (Oil, Liquid, Gas, Sinks) across the entire network
+            hierarchy.</p>
+        <ol>
+            <li><strong>Objective Function:</strong> The solver maximizes a weighted sum of production:
+                <br><code>Maximize: (1.0 * Oil) + (0.0001 * Gas) + (0.00001 * Water) - (0.05 * Inertia)</code>
+                <br>This ensures oil is prioritized, while gas and water production are maximized when oil is not at
+                stake.
+            </li>
+            <li><strong>Inertia Penalty:</strong> To prevent erratic behavior (oscillating chokes), a penalty is applied
+                to changes in choke settings from the previous time step.</li>
+            <li><strong>Dual Constraints:</strong> At every node, the solver respects:
+                <ul>
+                    <li>Local node capacities (Oil, Gas, Liquid).</li>
+                    <li>Upstream/Downstream throughput dependencies.</li>
+                    <li>Water sink conservation.</li>
+                </ul>
+            </li>
+        </ol>
+
+        <h3 id="data-inspector-workflow">B. Data Inspector Workflow</h3>
+        <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
+        <ul>
+            <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
+            <li><strong>Normalize:</strong> Users map heterogeneous columns and units to a unified standard.</li>
+            <li><strong>Map:</strong> Wells in the schedule are linked to these normalized profiles by name, allowing
+                for rapid swapping and reconfiguration without modifying the underlying files.</li>
+        </ul>
 
         <section id="running">
             <h2>4. How to Run</h2>
-            
+
             <h3>Requirements</h3>
             <p>Ensure you have the following in your <code>requirements.txt</code>:</p>
             <pre><code>streamlit
 pandas
 numpy
+scipy
 plotly
 matplotlib
-altair
 xlsxwriter
 openpyxl</code></pre>
 
-            <h3>Execution</h3>
+            <h3>Execution Workflow</h3>
             <ol>
-                <li>Open your terminal/command prompt.</li>
-                <li>Navigate to the folder containing <code>app.py</code>.</li>
-                <li>Run the command:
-                    <pre><code>streamlit run app.py</code></pre>
-                </li>
-                <li>The application will open in your default browser.</li>
-                <li><strong>First Run:</strong> You will be prompted to upload a Config File. If you don't have one, click "Download Blank Template", fill it out, and upload it.</li>
+                <li><strong>Start App:</strong> Run <code>streamlit run app.py</code>.</li>
+                <li><strong>Upload Config:</strong> Upload your <code>sim_config.xlsx</code> containing the network
+                    topology and initial schedule.</li>
+                <li><strong>Data Inspector:</strong> Navigate to the "Data Inspector" tab and upload your well profiles.
+                    Map the columns and units to ensure they are correctly normalized.</li>
+                <li><strong>Assign Profiles:</strong> In the sidebar "Schedule" expander, assign the newly loaded
+                    profile names to your wells.</li>
+                <li><strong>Simulate:</strong> Go to the "Simulation" tab and click "Run Simulation".</li>
             </ol>
         </section>
 
@@ -349,4 +368,5 @@ openpyxl</code></pre>
         </footer>
     </main>
 </body>
+
 </html>
