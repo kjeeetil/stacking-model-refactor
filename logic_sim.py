@@ -214,10 +214,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                     results[w]['Potential_Liq'][t] = l_sd # type: ignore
                     results[w]['Potential_Gas'][t] = g_sd # type: ignore
                     
-                    results[w]['StreamDay_Oil'][t] = o_sd # type: ignore
-                    results[w]['StreamDay_Wat'][t] = w_sd # type: ignore
-                    results[w]['StreamDay_Liq'][t] = l_sd # type: ignore
-                    results[w]['StreamDay_Gas'][t] = g_sd # type: ignore
+                    # NOTE: StreamDay_* will be set AFTER the solver commits choke values
+                    # They represent post-choke SD rates (what the network actually flows)
                     
                     if l_sd > 1e-6 or g_sd > 1e-6:
                         active_wells_ids.append(w)
@@ -377,6 +375,12 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
                 act_w_sd = pot['w'] * choke
                 act_g_sd = pot['g'] * choke
                 act_l_sd = act_o_sd + act_w_sd
+                
+                # Store Stream Day Actuals (post-choke, pre-availability)
+                results[w]['StreamDay_Oil'][t] = act_o_sd # type: ignore
+                results[w]['StreamDay_Wat'][t] = act_w_sd # type: ignore
+                results[w]['StreamDay_Liq'][t] = act_l_sd # type: ignore
+                results[w]['StreamDay_Gas'][t] = act_g_sd # type: ignore
                 
                 # --- COMMITMENT ---
                 # Apply Availability to actuals (Calendar Rates)
