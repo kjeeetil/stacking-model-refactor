@@ -88,9 +88,10 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             if 'Availability_Raw' in df.columns:
                 raw = df['Availability_Raw'].iloc[0]
                 sd = df['Unified_Date'].min() if 'Unified_Date' in df.columns else None
+                dates = df['Unified_Date'] if 'Unified_Date' in df.columns else None
                 try:
                     # Parse for input duration
-                    avail_input = parse_availability(raw, input_steps, sd)
+                    avail_input = parse_availability(raw, input_steps, sd, dates=dates)
                 except:
                     pass
 
@@ -153,13 +154,14 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             raw = w_df['Availability_Raw'].iloc[0]
             # We need start date? w_df has 'Unified_Date'
             sd = w_df['Unified_Date'].min() if 'Unified_Date' in w_df.columns else None
+            dates = w_df['Unified_Date'] if 'Unified_Date' in w_df.columns else None
             try:
                 # We need parse_availability. Assuming it's imported or we import it.
                 # Since we can't easily add import at top without another edit, 
                 # we'll do a local import if needed or hope it's there.
                 # Actually, check imports: user added `from logic_units import parse_availability` 
                 # in a previous turn (Step 104). So it is available.
-                well_avail_arrays[w] = parse_availability(raw, total_steps, sd)
+                well_avail_arrays[w] = parse_availability(raw, total_steps, sd, dates=dates)
             except:
                 well_avail_arrays[w] = global_avail_arr
         else:

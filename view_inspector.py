@@ -408,8 +408,9 @@ def render():
                         avail_str = curr_map.get('Availability', '100%')
                         start_date = norm_preview['Unified_Date'].min()
                         steps = len(norm_preview)
+                        dates_series = norm_preview['Unified_Date']
                         
-                        avail_arr = units.parse_availability(avail_str, steps, start_date)
+                        avail_arr = units.parse_availability(avail_str, steps, start_date, dates=dates_series)
                         norm_preview['Availability'] = avail_arr
                         
                         # 2. Calculate Calendar Rates

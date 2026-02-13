@@ -128,21 +128,25 @@ def normalize_profile(df: pd.DataFrame, map_cfg: Dict[str, Any]) -> pd.DataFrame
 
     return clean_df
 
-def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Timestamp] = None) -> np.ndarray:
+def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Timestamp] = None, dates: Optional[pd.Series] = None) -> np.ndarray:
     """
     Parses availability input into an array of factors (0.0 to 1.0) of length total_steps.
     Input formats:
     - Scalar (float, int, string): e.g. 0.95, "95%", "0.95"
     - Schedule (string): "date1, date2; val1, val2" e.g. "01-01-2025, 01-01-2026; 90, 95"
+    
+    If 'dates' (pd.Series or DatetimeIndex) is provided, it is used for alignment instead of generating monthly steps.
     """
-    default_arr = np.ones(total_steps, dtype=float)
+    # Determine length
+    length = len(dates) if dates is not None else total_steps
+    default_arr = np.ones(length, dtype=float)
     
     if val is None: return default_arr
     
     # 1. Scalar Handling
     try:
         if isinstance(val, (int, float)):
-            return np.full(total_steps, float(val) if val <= 1.0 else val/100.0)
+            return np.full(length, float(val) if val <= 1.0 else val/100.0)
         
         s_val = str(val).strip()
         if ';' not in s_val:
@@ -151,13 +155,13 @@ def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Times
             clean_val = s_val.replace('%', '').replace(',', '.')
             f_val = float(clean_val)
             if f_val > 1.0: f_val /= 100.0
-            return np.full(total_steps, f_val)
+            return np.full(length, f_val)
     except:
         pass # Fallthrough to schedule parse
 
     # 2. Schedule Handling
     # Format: "d1, d2, ... ; v1, v2, ..."
-    if ';' in str(val) and start_date is not None:
+    if ';' in str(val):
         try:
             parts = str(val).split(';')
             if len(parts) != 2: return default_arr
@@ -165,48 +169,36 @@ def parse_availability(val: Any, total_steps: int, start_date: Optional[pd.Times
             d_str = parts[0].strip()
             v_str = parts[1].strip()
             
-            dates = [pd.to_datetime(d.strip(), dayfirst=True) for d in d_str.split(',') if d.strip()]
+            # Parse dates using dayfirst=True for common EU/Norwegian usage
+            # But try both if it's ambiguous? Keep it simple for now as it was before.
+            dates_sched = [pd.to_datetime(d.strip(), dayfirst=True) for d in d_str.split(',') if d.strip()]
             values = []
             for v in v_str.split(','):
                 vf = float(v.strip().replace('%',''))
                 if vf > 1.0: vf /= 100.0
                 values.append(vf)
                 
-            if len(dates) != len(values): return default_arr
+            if len(dates_sched) != len(values): return default_arr
             
             # Application
-            # Sort by date
-            sched = sorted(zip(dates, values), key=lambda x: x[0])
+            sched = sorted(zip(dates_sched, values), key=lambda x: x[0])
+            arr = np.ones(length, dtype=float)
             
-            arr = np.ones(total_steps, dtype=float)
-            
-            # Create timestamp index for steps
-            # Assuming monthly steps from start_date
-            step_dates = pd.date_range(start=start_date, periods=total_steps, freq='MS')
+            # Determine time basis
+            if dates is not None:
+                step_dates = pd.to_datetime(dates)
+            elif start_date is not None:
+                # Fallback to monthly if only start_date is provided
+                step_dates = pd.date_range(start=start_date, periods=total_steps, freq='MS')
+            else:
+                # No dates available to compare against
+                return default_arr
             
             # Apply stepped values
-            # Value applies FROM date onwards until next date
-            # Default before first date? Assume 1.0 or first value? 
-            # Usually strict: 1.0 unless specified. 
-            # But let's assume default is 1.0
-            
-            current_val = 1.0
-            
-            # Optimization: Vectorized application
-            # But loop is fine for simulation scale
-            
-            # Find intervals
-            # If no dates -> 1.0
-            # If d1 -> 1.0 until d1 then v1
-            
-            # Actually, standard behavior: initial value?
-            # User request: "01-01-2025, 01-01-2026; 92%, 96%"
-            # Implications: 
-            # - Before 2025? Maybe 100%? Or 92% backward extended?
-            # - Let's assume 1.0 until first date.
-            
             for d, v in sched:
                 mask = step_dates >= d
+                if isinstance(mask, pd.Series):
+                    mask = mask.values
                 arr[mask] = v
                 
             return arr

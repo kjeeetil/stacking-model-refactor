@@ -48,37 +48,39 @@ def test_optimization():
         print(f"Load Time: {t1-t0:.4f} seconds")
         
         if data and 'inspector_loaded_data' in data:
-            # Check P1
-            p1_df = data['inspector_loaded_data']['P1']
-            print(f"P1 Shape: {p1_df.shape}")
-            print(f"P1 Columns: {p1_df.columns.tolist()}")
+            # Check P1 (RAW data)
+            p1_raw = data['inspector_loaded_data']['P1']
+            print(f"P1 Raw Shape: {p1_raw.shape}")
+            print(f"P1 Raw Columns: {p1_raw.columns.tolist()}")
             
-            # Expecting Unified columns
-            if 'Unified_Oil' in p1_df.columns and 'Unified_Date' in p1_df.columns:
-                 print("Success: Unified columns present.")
+            # 1. Verify it's RAW (no Unified columns yet, original row count)
+            if 'Unified_Oil' not in p1_raw.columns:
+                 print("Success: RAW data correctly preserved (no Unified columns).")
             else:
-                 print("Failure: Missing Unified columns.")
+                 print("Failure: RAW data already normalized.")
                  assert False
             
-            # Expecting ~24-25 months
-            if 20 <= len(p1_df) <= 30:
-                print("Success: Data resampled to monthly.")
+            # Original dates end-start ~ 730 days
+            if len(p1_raw) > 700:
+                print(f"Success: Data is original raw size ({len(p1_raw)} rows).")
             else:
-                print(f"Failure: Data not resampled correctly. Rows: {len(p1_df)}")
+                print(f"Failure: Data looks pre-resampled. Rows: {len(p1_raw)}")
                 assert False
-                
-            # Check values (Mean of first month Jan 2020)
-            # Jan 2020: 31 days. Oil 100 to 130. Mean ~115.
-            val = p1_df.iloc[0]['Unified_Oil']
-            print(f"First Month Unified_Oil Mean: {val}")
-            if 110 < val < 120:
-                 print("Success: Value is reasonable mean.")
-            else:
-                 print(f"Failure: Unexpected value {val}")
 
-            # Verify get_data_from_inspector compatibility
-            print("\nTesting get_data_from_inspector compatibility...")
-            schedule_df = pd.DataFrame({'Well': ['W1'], 'Profile': ['P1']})
+            # 2. Test Normalization manually
+            print("\nTesting Normalization...")
+            cfg = data['inspector_column_map']['P1']
+            p1_norm = logic_io.units.normalize_profile(p1_raw, cfg)
+            
+            if 'Unified_Oil' in p1_norm.columns:
+                 print("Success: Manual normalization works.")
+            else:
+                 print("Failure: Manual normalization failed to add columns.")
+                 assert False
+
+            # 3. Test get_data_from_inspector (which handles resampling)
+            print("\nTesting get_data_from_inspector (resampling)...")
+            schedule_df = pd.DataFrame({'Well': ['W1'], 'Profile': ['P1']}).set_index('Well')
             inspector_data = data['inspector_loaded_data']
             inspector_map = data.get('inspector_column_map', {})
             
@@ -86,13 +88,23 @@ def test_optimization():
             
             if 'W1' in well_data:
                 w1_df = well_data['W1']
-                print(f"W1 Shape: {w1_df.shape}")
-                print(f"W1 Columns: {w1_df.columns.tolist()}")
-                if 'Oil_Rate' in w1_df.columns and w1_df['Oil_Rate'].sum() > 0:
-                    print("Success: get_data_from_inspector handled Unified data correctly.")
+                print(f"W1 Resampled Shape: {w1_df.shape}")
+                # Expecting ~25 months
+                if 20 <= len(w1_df) <= 30:
+                    print("Success: Data resampled correctly via get_data_from_inspector.")
                 else:
-                    print(f"Failure: Oil_Rate missing or empty. Sum: {w1_df.get('Oil_Rate', pd.Series()).sum()}")
+                    print(f"Failure: Incorrect resampled size: {len(w1_df)}")
                     assert False
+                
+                # Check value
+                val = w1_df.iloc[0]['Oil_Rate']
+                print(f"First Month Oil_Rate Mean: {val}")
+                # In the test data, oil goes from 1000 to 1000 + 10*30 = 1300. Mean ~1150.
+                if 1100 < val < 1200:
+                     print("Success: Value is reasonable mean.")
+                else:
+                     print(f"Failure: Unexpected value {val}")
+                     assert False
             else:
                 print("Failure: W1 not found in well_data.")
                 assert False

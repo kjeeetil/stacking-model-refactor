@@ -32,14 +32,23 @@ def test_sheet_loading():
         if data and 'inspector_loaded_data' in data:
             raw_df = data['inspector_loaded_data']['P1']
             
-            # Check if we loaded the correct sheet (Val should be 20)
-            val = raw_df.iloc[0]['Unified_Oil']
-            print(f"Loaded Value: {val}")
+            # inspector_loaded_data now contains RAW data.
+            # We must normalize to check Unified_Oil
+            cfg = data['inspector_column_map']['P1']
+            norm_df = logic_io.units.normalize_profile(raw_df, cfg)
             
-            if val == 20:
-                print("Success: Loaded data from 'TargetSheet'.")
+            # Check if we loaded the correct sheet (Val should be 20)
+            if not norm_df.empty:
+                val = norm_df.iloc[0]['Unified_Oil']
+                print(f"Normalized Value: {val}")
+                
+                if val == 20:
+                    print("Success: Loaded and normalized data from 'TargetSheet'.")
+                else:
+                    print(f"Failure: Loaded data from wrong sheet (Expected 20, got {val}).")
+                    assert False
             else:
-                print(f"Failure: Loaded data from wrong sheet (Expected 20, got {val}).")
+                print("Failure: Normalization returned empty dataframe.")
                 assert False
                 
             # Verify Save Logic - Check if Sheet column is preserved
