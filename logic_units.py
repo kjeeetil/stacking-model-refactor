@@ -59,6 +59,9 @@ def normalize_profile(df: pd.DataFrame, map_cfg: Dict[str, Any]) -> pd.DataFrame
     # Check if already normalized
     if 'Unified_Date' in temp.columns:
         # Even if "normalized", ensure unified columns exist for safety
+        cols_to_keep = ['Unified_Date', 'Unified_Oil', 'Unified_Water', 'Unified_Gas']
+        if 'Availability_Raw' in temp.columns: cols_to_keep.append('Availability_Raw')
+        
         for c in ['Unified_Oil', 'Unified_Water', 'Unified_Gas']:
             if c not in temp.columns:
                 # Map from legacy names if exists
@@ -67,7 +70,7 @@ def normalize_profile(df: pd.DataFrame, map_cfg: Dict[str, Any]) -> pd.DataFrame
                     temp[c] = temp[legacy_map[c]]
                 else:
                     temp[c] = 0.0
-        return temp[['Unified_Date', 'Unified_Oil', 'Unified_Water', 'Unified_Gas']]
+        return temp[cols_to_keep]
 
     # 1. Locale & Factors
     locale = map_cfg.get('Number_Format', 'US')
@@ -119,8 +122,16 @@ def normalize_profile(df: pd.DataFrame, map_cfg: Dict[str, Any]) -> pd.DataFrame
     else:
         temp['Unified_Gas'] = 0.0
 
+    # Availability (Raw String)
+    avail_val = map_cfg.get('Availability')
+    if avail_val:
+        temp['Availability_Raw'] = str(avail_val)
+
     # Clean & Deduplicate
-    clean_df = temp[['Unified_Date', 'Unified_Oil', 'Unified_Water', 'Unified_Gas']].dropna(subset=['Unified_Date'])
+    cols_final = ['Unified_Date', 'Unified_Oil', 'Unified_Water', 'Unified_Gas']
+    if 'Availability_Raw' in temp.columns: cols_final.append('Availability_Raw')
+    
+    clean_df = temp[cols_final].dropna(subset=['Unified_Date'])
     # Convert Unified_Date to datetime if numeric to ensure resampling works later
     if not pd.api.types.is_datetime64_any_dtype(clean_df['Unified_Date']):
         # If it's numeric, we keep it as is, but simulation usually expects datetime or step

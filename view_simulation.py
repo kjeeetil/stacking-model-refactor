@@ -220,11 +220,23 @@ def render(res_df, def_df, snap, network_config, well_data=None):
                 # wd is normalized rates (daily), resampled to monthly during load? 
                 # logic_sim receives daily rates. 
                 # Let's check logic_io again. load_config_file resamples to MS (Monthly).
-                # So well_data has monthly rows.
+                # Calculate Realized Cumulative (Rate * Availability)
+                avail_arr = np.ones(len(wd))
+                if 'Availability_Raw' in wd.columns:
+                    try:
+                        raw = wd['Availability_Raw'].iloc[0]
+                        steps = len(wd)
+                        start_date = wd['Unified_Date'].min() if 'Unified_Date' in wd.columns else None
+                        dates = wd['Unified_Date'] if 'Unified_Date' in wd.columns else None
+                        # Use logic_io.units.parse_availability if accessible, or we need to import it
+                        # view_simulation imports logic_io, which imports logic_units as units
+                        avail_arr = logic_io.units.parse_availability(raw, steps, start_date, dates=dates)
+                    except: pass
+                
                 if 'Oil_Rate' in wd.columns:
-                    inp_oil = wd['Oil_Rate'].sum() * 30.44 / 1e6
+                    inp_oil = (wd['Oil_Rate'] * avail_arr).sum() * 30.44 / 1e6
                 if 'Gas_Rate' in wd.columns:
-                    inp_gas = wd['Gas_Rate'].sum() * 30.44 / 1e6
+                    inp_gas = (wd['Gas_Rate'] * avail_arr).sum() * 30.44 / 1e6
 
             # Layout
             c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 2, 2])
