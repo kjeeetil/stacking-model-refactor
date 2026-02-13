@@ -475,10 +475,12 @@ def render():
                          # If row index is integer and < skip_n, highlight
                          # Check if index is supported
                          try:
-                             if isinstance(row.name, int) and row.name < skip_n:
+                             # Ensure we are checking against the original dataframe index
+                             idx = row.name
+                             if isinstance(idx, (int, np.integer)) and idx < skip_n:
                                  return ['background-color: #ffcccc'] * len(row)
                          except:
-                             pass
+                             return [''] * len(row)
                          return [''] * len(row)
                          
                     # Show slightly more rows to verify skip behavior
