@@ -77,11 +77,36 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             active_w = raw_w[first_idx:]
             active_g = raw_g[first_idx:]
             
-            cum_o_profile = np.cumsum(active_o * days)
+            # --- PARSE AVAILABILITY FOR INPUT DATA ---
+            # Ideally, we should use the same logic as simulation availability.
+            # But here we need it for the length of the INPUT data (active_o).
+            input_steps = len(active_o)
+            
+            # Default
+            avail_input = np.ones(input_steps)
+            
+            if 'Availability_Raw' in df.columns:
+                raw = df['Availability_Raw'].iloc[0]
+                sd = df['Unified_Date'].min() if 'Unified_Date' in df.columns else None
+                try:
+                    # Parse for input duration
+                    avail_input = parse_availability(raw, input_steps, sd)
+                except:
+                    pass
+
+            # --- CALCULATE REALIZED CUMULATIVE ---
+            # The 'x-axis' of the curve represents ACTUAL CUMULATIVE PRODUCTION.
+            # If availability < 1.0, the realized rate is lower, so cumulative builds slower.
+            # This "stretches" the time relative to cumulative.
+            
+            realized_rate_o = active_o * avail_input
+            cum_o_profile = np.cumsum(realized_rate_o * days)
             cum_o_profile = np.insert(cum_o_profile, 0, 0.0)
             
             curves[w] = {
                 'cum_o_axis': cum_o_profile,
+                # The POTENTIAL (Y-axis) typically refers to STREAM DAY RATE (Capacity).
+                # So we keep rate_o_vals as active_o (Stream Day).
                 'rate_o_vals': np.insert(active_o, 0, active_o[0]),
                 'rate_w_vals': np.insert(active_w, 0, active_w[0]),
                 'rate_g_vals': np.insert(active_g, 0, active_g[0]),
