@@ -98,8 +98,9 @@ def load_config_file(uploaded_file):
                     wells_val = row.get('wells', '')
                     w_list = [x.strip() for x in str(wells_val).split(',') if x.strip()] if pd.notna(wells_val) else []
                     network_list.append({
-                        'id': str(row['id']), 'name': str(row['name']),
-                        'parent': str(row['parent']) if pd.notna(row['parent']) else None,
+                        'id': str(row['id']).strip(),
+                        'name': str(row['name']).strip(),
+                        'parent': str(row['parent']).strip() if pd.notna(row['parent']) else None,
                         'lim_oil': float(row.get('lim_oil', 1e9)), 
                         'lim_wat': float(row.get('lim_wat', 1e9)),
                         'lim_liq': float(row.get('lim_liq', 1e9)), 

@@ -54,7 +54,13 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
         subtree_wells[nid] = wells
         return wells
 
-    roots = [n['id'] for n in network_config if not n.get('parent')]
+    # Identify roots: Parent is None OR Parent not in node_idx_map (orphans)
+    roots = []
+    for n in network_config:
+        pid = n.get('parent')
+        if not pid or pid not in node_idx_map:
+            roots.append(n['id'])
+            
     if not roots and network_config: roots = [network_config[0]['id']]
     for r in roots: get_subtree(r)
 
