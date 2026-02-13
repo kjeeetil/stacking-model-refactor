@@ -2,6 +2,8 @@ import streamlit as st # type: ignore
 import pandas as pd # type: ignore
 import numpy as np # type: ignore
 import plotly.express as px # type: ignore
+import plotly.graph_objects as go # type: ignore
+from plotly.subplots import make_subplots # type: ignore
 import io
 
 # ==============================================================================
@@ -418,9 +420,6 @@ def render():
                         # 3. Visualization
                         st.subheader("Standardized Profile Inspection")
                         
-                        import plotly.graph_objects as go # type: ignore
-                        from plotly.subplots import make_subplots # type: ignore
-                        
                         fig = make_subplots(specs=[[{"secondary_y": True}]])
                         
                         # Stream Day (Dashed)
@@ -437,6 +436,13 @@ def render():
                                                       name='Gas (Stream Day)', line=dict(dash='dot', color='red')), secondary_y=False)
                              fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Gas_Cal'], 
                                                       name='Gas (Calendar)', line=dict(color='red')), secondary_y=False)
+                        
+                        # Water if present
+                        if norm_preview['Unified_Water'].sum() > 0:
+                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Water'], 
+                                                      name='Water (Stream Day)', line=dict(dash='dot', color='cyan')), secondary_y=False)
+                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Water_Cal'], 
+                                                      name='Water (Calendar)', line=dict(color='cyan')), secondary_y=False)
 
                         # Availability (Secondary Axis)
                         fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Availability'] * 100, 
@@ -447,10 +453,20 @@ def render():
                         
                         st.plotly_chart(fig, use_container_width=True)
                         
-                        st.caption("Standardized Data (Base Units: Oil=stb/d, Gas=mcf/d)")
+                        st.caption("Standardized Data (Base Units: Oil/Water=stb/d, Gas=mcf/d)")
                         st.dataframe(norm_preview.head(50), use_container_width=True)
                     
                     st.caption("Raw Data (First 20 rows)")
+                    # Reorder columns to show mapped columns first
+                    mapped_cols_raw = []
+                    for k in ['Date', 'Oil', 'Water', 'Gas']:
+                        val = curr_map.get(k)
+                        if val and val != "(Index)" and val != "None" and val in df_raw.columns and val not in mapped_cols_raw:
+                            mapped_cols_raw.append(val)
+                    
+                    other_cols = [c for c in df_raw.columns if c not in mapped_cols_raw]
+                    df_preview = df_raw[mapped_cols_raw + other_cols]
+
                     # Highlight 'Skip' rows
                     skip_n = curr_map.get('Skip', 0)
                     
@@ -466,4 +482,4 @@ def render():
                          
                     # Show slightly more rows to verify skip behavior
                     head_n = max(20, skip_n + 5)
-                    st.dataframe(df_raw.head(head_n).style.apply(highlight_skip, axis=1), use_container_width=True)
+                    st.dataframe(df_preview.head(head_n).style.apply(highlight_skip, axis=1), use_container_width=True)
