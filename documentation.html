@@ -194,9 +194,16 @@
         <section id="overview">
             <h2>1. Project Overview</h2>
             <p><strong>Application Type:</strong> Streamlit Web Application (Python)</p>
-            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by simulating production
-                through a constrained network topology. It calculates physics (flow rates, bottlenecks, deferments) and
+            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by allocating production
+                through a constrained network topology. It calculates allocation factors (flow rates, bottlenecks,
+                deferments) and
                 economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+            <div class="callout">
+                <strong>Note:</strong> This tool is a <em>Production Allocation Optimizer</em>, not a Reservoir or
+                Physics Simulator. It assumes that the input well potentials (Reservoir Physics, IPR, VLP) are fixed
+                boundary conditions and do not change based on surface network backpressure or other dynamic
+                interactions.
+            </div>
 
             <h3 id="structure">🗂️ File Structure</h3>
             <p>The project uses a flat, modular structure to separate concerns (UI vs. Physics vs. Finance).</p>
@@ -217,8 +224,8 @@
                     </tr>
                     <tr>
                         <td><code>logic_sim.py</code></td>
-                        <td>⚙️ Physics Engine</td>
-                        <td>Advanced simulation engine using <strong>Linear Programming (LP)</strong> for production
+                        <td>⚙️ Allocation Engine</td>
+                        <td>Optimization engine using <strong>Linear Programming (LP)</strong> for production
                             allocation with gas constraints.</td>
                     </tr>
                     <tr>
@@ -257,8 +264,8 @@
                     data processing.</li>
             </ul>
 
-            <h3 id="logic-sim">⚙️ logic_sim.py (The Physics Engine)</h3>
-            <p>The heart of the simulation, utilizing mathematical optimization to handle multi-constraint networks.</p>
+            <h3 id="logic-sim">⚙️ logic_sim.py (The Allocation Engine)</h3>
+            <p>The heart of the simulation, utilizing mathematical optimization to allocate production.</p>
             <div class="callout">
                 <strong>Key Features:</strong>
                 <ul>
@@ -306,28 +313,61 @@
 
         <h3 id="algorithms">3. Key Algorithms Explained</h3>
 
-        <h3 id="linear-programming">A. Linear Programming Allocation</h3>
-        <p>The simulator uses a Linear Programming (LP) approach to solve the allocation problem at each time step. This
-            allows for simultaneous handling of multiple constraints (Oil, Liquid, Gas, Sinks) across the entire network
-            hierarchy.</p>
+        <h3 id="linear-programming">A. Linear Programming Allocation (Deep Dive)</h3>
+        <p>The simulator resolves the production allocation problem at each time step using Linear Programming (LP).
+            This ensures an optimal distribution of capacity across competing wells while respecting the hierarchical
+            network constraints.</p>
+
+        <h4>1. Variables</h4>
+        <ul>
+            <li><code>x<sub>i</sub></code>: Choke setting for well <em>i</em> (Continuous variable $[0, 1]$).</li>
+            <li><code>u<sub>i</sub></code>: Inertia term for well <em>i</em> (Represents absolute change in choke, $\ge
+                0$).</li>
+            <li><code>y<sub>j</sub></code>: Flow at node <em>j</em> (Can represent Oil, Water, Gas, or Liquid depending
+                on the constraint).</li>
+        </ul>
+
+        <h4>2. Objective Function</h4>
+        <p>The solver maximizes a weighted sum of production terms while minimizing "inertia" (rapid changes in well
+            chokes) to simulate operational stability.</p>
+        <pre><code>Maximize: Σ (w_o • q_o,i + w_g • q_g,i + w_w • q_w,i) • x_i  -  λ • Σ u_i</code></pre>
+        <ul>
+            <li><code>q_o,i</code>: Potential Oil Rate for well <em>i</em> at current timestep (Fixed Input).</li>
+            <li><code>w_o</code>: Weight for Oil (1.0).</li>
+            <li><code>w_g, w_w</code>: Small weights for Gas (1e-4) and Water (1e-5) to utilize spare capacity without
+                displacing Oil.</li>
+            <li><code>λ</code>: Inertia penalty factor (0.05).</li>
+        </ul>
+
+        <h4>3. Constraints</h4>
+        <p>Subject to:</p>
+        <ul>
+            <li><strong>Inertia (L1 Regularization):</strong><br>
+                <code>u<sub>i</sub> ≥ x<sub>i,t</sub> - x<sub>i,t-1</sub></code><br>
+                <code>u<sub>i</sub> ≥ x<sub>i,t-1</sub> - x<sub>i,t</sub></code>
+            </li>
+            <li><strong>Network Capacity:</strong> The sum of effective production from all wells in a subtree must not
+                exceed the node's capacity.<br>
+                <code>Σ (q<sub>p,i</sub> • x<sub>i</sub>) ≤ Limit<sub>node, phase</sub></code>
+            </li>
+            <li><strong>Water Sink:</strong> Water can be removed at specific nodes up to a limit.<br>
+                <code>Flow<sub>water, node</sub> - Sink<sub>capacity</sub> ≤ Limit<sub>downstream</sub></code>
+            </li>
+        </ul>
+
+        <h3 id="assumptions">B. Assumptions & Limitations</h3>
+        <p>It is critical to understand the boundaries of this model:</p>
         <ol>
-            <li><strong>Objective Function:</strong> The solver maximizes a weighted sum of production:
-                <br><code>Maximize: (1.0 * Oil) + (0.0001 * Gas) + (0.00001 * Water) - (0.05 * Inertia)</code>
-                <br>This ensures oil is prioritized, while gas and water production are maximized when oil is not at
-                stake.
-            </li>
-            <li><strong>Inertia Penalty:</strong> To prevent erratic behavior (oscillating chokes), a penalty is applied
-                to changes in choke settings from the previous time step.</li>
-            <li><strong>Dual Constraints:</strong> At every node, the solver respects:
-                <ul>
-                    <li>Local node capacities (Oil, Gas, Liquid).</li>
-                    <li>Upstream/Downstream throughput dependencies.</li>
-                    <li>Water sink conservation.</li>
-                </ul>
-            </li>
+            <li><strong>Fixed Potentials:</strong> The model assumes that the generic "Well Potential" profiles provided
+                (I/O) are static. It does not calculate Inflow Performance Relationships (IPR) or Vertical Lift
+                Performance (VLP) dynamically.</li>
+            <li><strong>No Backpressure:</strong> Choking a well in the model does not increase its potential in future
+                steps (i.e., no cumulative reservoir pressure benefit from deferment).</li>
+            <li><strong>Composition:</strong> GOR and Water Cut are derived directly from the input profiles and are not
+                compositionally simulated.</li>
         </ol>
 
-        <h3 id="data-inspector-workflow">B. Data Inspector Workflow</h3>
+        <h3 id="data-inspector-workflow">C. Data Inspector Workflow</h3>
         <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
         <ul>
             <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
