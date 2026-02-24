@@ -50,20 +50,50 @@
         }
 
         nav ul li {
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }
 
         nav a {
             text-decoration: none;
-            color: #666;
+            color: #444;
             display: block;
             padding: 5px 0;
             transition: color 0.3s;
         }
 
-        nav a:hover {
+        nav a.main-link {
+            font-weight: 600;
+            color: var(--primary-color);
+            margin-top: 10px;
+            border-bottom: 1px dashed var(--border-color);
+            padding-bottom: 5px;
+        }
+
+        nav ul.sub-nav {
+            padding-left: 15px;
+            border-left: 2px solid var(--border-color);
+            margin-left: 5px;
+            margin-bottom: 10px;
+        }
+
+        nav ul.sub-nav a {
+            color: #666;
+            font-size: 0.9rem;
+            padding: 3px 0;
+            position: relative;
+        }
+
+        nav ul.sub-nav a::before {
+            content: "•";
             color: var(--secondary-color);
-            font-weight: 500;
+            position: absolute;
+            left: -12px;
+            font-size: 0.8rem;
+        }
+
+        nav a:hover,
+        nav ul.sub-nav a:hover {
+            color: var(--secondary-color);
         }
 
         /* Main Content */
@@ -172,21 +202,37 @@
     <nav>
         <h3>Table of Contents</h3>
         <ul>
-            <li><a href="#overview">1. Project Overview</a></li>
-            <li><a href="#structure">File Structure</a></li>
-            <li><a href="#user-guide">2. User Guide</a></li>
-            <li><a href="#algorithms">3. Algorithm and Methodology</a></li>
-            <li><a href="#linear-programming">LP Allocation</a></li>
-            <li><a href="#production-modelling">Production Modelling</a></li>
-            <li><a href="#assumptions">Assumptions & Limitations</a></li>
-            <li><a href="#data-inspector-workflow">Data Inspector Workflow</a></li>
-            <li><a href="#modules">4. Module Documentation</a></li>
-            <li><a href="#view-topology">view_topology.py</a></li>
-            <li><a href="#view-simulation">view_simulation.py</a></li>
-            <li><a href="#view-inspector">view_inspector.py</a></li>
-            <li><a href="#view-scenarios">view_scenarios.py</a></li>
-            <li><a href="#logic-viz">logic_viz.py</a></li>
-            <li><a href="#utilities">5. Utilities & Testing</a></li>
+            <li>
+                <a href="#overview" class="main-link">1. Project Overview</a>
+                <ul class="sub-nav">
+                    <li><a href="#structure">File Structure</a></li>
+                </ul>
+            </li>
+            <li><a href="#user-guide" class="main-link">2. User Guide</a></li>
+            <li>
+                <a href="#algorithms" class="main-link">3. Algorithm and Methodology</a>
+                <ul class="sub-nav">
+                    <li><a href="#linear-programming">LP Allocation</a></li>
+                    <li><a href="#production-modelling">Production Modelling</a></li>
+                    <li><a href="#assumptions">Assumptions & Limitations</a></li>
+                    <li><a href="#data-inspector-workflow">Data Inspector Workflow</a></li>
+                </ul>
+            </li>
+            <li>
+                <a href="#modules" class="main-link">4. Module Documentation</a>
+                <ul class="sub-nav">
+                    <li><a href="#app-py">app.py</a></li>
+                    <li><a href="#logic-sim">logic_sim.py</a></li>
+                    <li><a href="#logic-econ">logic_econ.py</a></li>
+                    <li><a href="#logic-io">logic_io.py</a></li>
+                    <li><a href="#view-topology">view_topology.py</a></li>
+                    <li><a href="#view-simulation">view_simulation.py</a></li>
+                    <li><a href="#view-inspector">view_inspector.py</a></li>
+                    <li><a href="#view-scenarios">view_scenarios.py</a></li>
+                    <li><a href="#logic-viz">logic_viz.py</a></li>
+                </ul>
+            </li>
+            <li><a href="#utilities" class="main-link">5. Utilities & Testing</a></li>
         </ul>
     </nav>
 
@@ -294,7 +340,8 @@ pytest</code></pre>
                     topology and initial schedule.</li>
                 <li><strong>Data Inspector:</strong> Navigate to the "Data Inspector" tab and upload your well profiles.
                     Map the columns and units to ensure they are correctly normalized (internal gas rates use
-                    <code>mcf/d</code>, and oil uses <code>stb/d</code>).</li>
+                    <code>mcf/d</code>, and oil uses <code>stb/d</code>).
+                </li>
                 <li><strong>Assign Profiles:</strong> In the sidebar "Schedule" expander, assign the newly loaded
                     profile names to your wells.</li>
                 <li><strong>Simulate:</strong> Go to the "Simulation" tab and click "Run Simulation".</li>
@@ -508,11 +555,13 @@ pytest</code></pre>
                         (all chokes = 0) to avoid constraint violation.</li>
                     <li><strong>Gas Constraints:</strong> Fully supports gas capacity limits (<code>lim_gas</code>)
                         throughout the network hierarchy. Internally, gas is managed and displayed strictly in
-                        <code>mcf/d</code>.</li>
+                        <code>mcf/d</code>.
+                    </li>
                     <li><strong>Stream Day vs Calendar:</strong> The engine solves constraints using post-choke
                         <em>Stream Day</em> potentials. Availability factors are then applied to calculate
                         <em>Calendar</em> rates for cumulative tracking and economics, ensuring constraints are
-                        physically respected before time dilation.</li>
+                        physically respected before time dilation.
+                    </li>
                     <li><strong>Inertia Handling:</strong> Includes a penalty in the objective function to minimize
                         rapid changes in well chokes, reflecting real-world operational stability.</li>
                     <li><strong>Weighted Objective:</strong> Prioritizes Oil maximization while allowing small weights
@@ -584,73 +633,6 @@ pytest</code></pre>
             </ul>
         </section>
 
-        <h3 id="algorithms">3. Key Algorithms Explained</h3>
-
-        <h3 id="linear-programming">A. Linear Programming Allocation (Deep Dive)</h3>
-        <p>The simulator resolves the production allocation problem at each time step using Linear Programming (LP).
-            This ensures an optimal distribution of capacity across competing wells while respecting the hierarchical
-            network constraints.</p>
-
-        <h4>1. Variables</h4>
-        <ul>
-            <li><code>x<sub>i</sub></code>: Choke setting for well <em>i</em> (Continuous variable $[0, 1]$).</li>
-            <li><code>u<sub>i</sub></code>: Inertia term for well <em>i</em> (Represents absolute change in choke, $\ge
-                0$).</li>
-            <li><code>y<sub>j</sub></code>: Flow at node <em>j</em> (Can represent Oil, Water, Gas, or Liquid depending
-                on the constraint).</li>
-        </ul>
-
-        <h4>2. Objective Function</h4>
-        <p>The solver maximizes a weighted sum of production terms while minimizing "inertia" (rapid changes in well
-            chokes) to simulate operational stability.</p>
-        <pre><code>Maximize: Σ (w_o • q_o,i + w_g • q_g,i + w_w • q_w,i) • x_i  -  λ • Σ u_i</code></pre>
-        <ul>
-            <li><code>q_o,i</code>: Potential Oil Rate for well <em>i</em> at current timestep (Fixed Input).</li>
-            <li><code>w_o</code>: Weight for Oil (1.0).</li>
-            <li><code>w_g, w_w</code>: Small weights for Gas (1e-4) and Water (1e-5) to utilize spare capacity without
-                displacing Oil.</li>
-            <li><code>λ</code>: Inertia penalty factor (0.05).</li>
-        </ul>
-
-        <h4>3. Constraints</h4>
-        <p>Subject to:</p>
-        <ul>
-            <li><strong>Inertia (L1 Regularization):</strong><br>
-                <code>u<sub>i</sub> ≥ x<sub>i,t</sub> - x<sub>i,t-1</sub></code><br>
-                <code>u<sub>i</sub> ≥ x<sub>i,t-1</sub> - x<sub>i,t</sub></code>
-            </li>
-            <li><strong>Network Capacity:</strong> The sum of effective production from all wells in a subtree must not
-                exceed the node's capacity.<br>
-                <code>Σ (q<sub>p,i</sub> • x<sub>i</sub>) ≤ Limit<sub>node, phase</sub></code>
-            </li>
-            <li><strong>Water Sink:</strong> Water can be removed at specific nodes up to a limit.<br>
-                <code>Flow<sub>water, node</sub> - Sink<sub>capacity</sub> ≤ Limit<sub>downstream</sub></code>
-            </li>
-        </ul>
-
-        <h3 id="assumptions">B. Assumptions & Limitations</h3>
-        <p>It is critical to understand the boundaries of this model:</p>
-        <ol>
-            <li><strong>Fixed Potentials:</strong> The model assumes that the generic "Well Potential" profiles provided
-                (I/O) are static. It does not calculate Inflow Performance Relationships (IPR) or Vertical Lift
-                Performance (VLP) dynamically.</li>
-            <li><strong>No Backpressure:</strong> Choking a well in the model does not increase its potential in future
-                steps (i.e., no cumulative reservoir pressure benefit from deferment).</li>
-            <li><strong>Composition:</strong> GOR and Water Cut are derived directly from the input profiles and are not
-                compositionally simulated.</li>
-        </ol>
-
-        <h3 id="data-inspector-workflow">C. Data Inspector Workflow</h3>
-        <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
-        <ul>
-            <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
-            <li><strong>Date:</strong> 2026-01-01 ...</li>
-            <li><strong>Oil:</strong> Oil Rate (stb/d)</li>
-            <li><strong>Gas:</strong> Gas Rate (mcf/d)</li>
-            <li><strong>Normalize:</strong> Users map heterogeneous columns and units to a unified standard.</li>
-            <li><strong>Map:</strong> Wells in the schedule are linked to these normalized profiles by name, allowing
-                for rapid swapping and reconfiguration without modifying the underlying files.</li>
-        </ul>
 
         <section id="utilities">
             <h2>5. Utilities & Testing</h2>
