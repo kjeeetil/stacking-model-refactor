@@ -557,63 +557,77 @@ pytest</code></pre>
         <section id="modules">
             <h2>4. Module Documentation</h2>
 
-            <h3 id="app-py">🎮 app.py (The Orchestrator)</h3>
-            <p>This file initializes the application and coordinates the high-level workflow via Tabs.</p>
-            <ul>
-                <li><strong>State Management:</strong> Maintains session state for the network, well schedule, and
-                    normalized profile data.</li>
-                <li><strong>Modular UI:</strong> Delegates rendering to <code>view_topology</code>,
-                    <code>view_simulation</code>, <code>view_scenarios</code>, and <code>view_inspector</code>.
-                </li>
-                <li><strong>Data Loading:</strong> Orchestrates the initial configuration upload and subsequent profile
-                    data processing.</li>
-            </ul>
-
-            <h3 id="logic-sim">⚙️ logic_sim.py (The Allocation Engine)</h3>
-            <p>The heart of the simulation, utilizing mathematical optimization to allocate production.</p>
-            <div class="callout">
-                <strong>Key Features:</strong>
+            <div class="module-card" id="app-py">
+                <h3>🎮 app.py (The Orchestrator)</h3>
+                <p>This file initializes the application and coordinates the high-level workflow via Tabs.</p>
                 <ul>
-                    <li><strong>LP Solver:</strong> Uses <code>scipy.optimize.linprog</code> (HiGHS method) to solve
-                        production allocation at every time step. If the solver fails, it falls back to a safe shut-in
-                        (all chokes = 0) to avoid constraint violation.</li>
-                    <li><strong>Gas Constraints:</strong> Fully supports gas capacity limits (<code>lim_gas</code>)
-                        throughout the network hierarchy. Internally, gas is managed and displayed strictly in
-                        <code>mcf/d</code>.
+                    <li><strong>State Management:</strong> Maintains session state for the network, well schedule, and
+                        normalized profile data.</li>
+                    <li><strong>Modular UI:</strong> Delegates rendering to <code>view_topology</code>,
+                        <code>view_simulation</code>, <code>view_scenarios</code>, and <code>view_inspector</code>.
                     </li>
-                    <li><strong>Stream Day vs Calendar:</strong> The engine solves constraints using post-choke
-                        <em>Stream Day</em> potentials. Availability factors are then applied to calculate
-                        <em>Calendar</em> rates for cumulative tracking and economics, ensuring constraints are
-                        physically respected before time dilation.
-                    </li>
-                    <li><strong>Inertia Handling:</strong> Includes a penalty in the objective function to minimize
-                        rapid changes in well chokes, reflecting real-world operational stability.</li>
-                    <li><strong>Weighted Objective:</strong> Prioritizes Oil maximization while allowing small weights
-                        for Gas (1e-4) and Water (1e-5) to ensure full resource utilization.</li>
+                    <li><strong>Data Loading:</strong> Orchestrates the initial configuration upload and subsequent
+                        profile
+                        data processing.</li>
                 </ul>
             </div>
 
-            <h3 id="logic-econ">💰 logic_econ.py (The Financial Engine)</h3>
-            <p>Handles all money-related calculations.</p>
-            <ul>
-                <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex. Calculates
-                    Project NPV using the global discount rate.</li>
-                <li><code>calculate_irr_robust(cashflows)</code>: Hybrid Grid Search + Bisection algorithm for robust
-                    IRR discovery.</li>
-            </ul>
+            <div class="module-card" id="logic-sim">
+                <h3>⚙️ logic_sim.py (The Allocation Engine)</h3>
+                <p>The heart of the simulation, utilizing mathematical optimization to allocate production.</p>
+                <div class="callout">
+                    <strong>Key Features:</strong>
+                    <ul>
+                        <li><strong>LP Solver:</strong> Uses <code>scipy.optimize.linprog</code> (HiGHS method) to solve
+                            production allocation at every time step. If the solver fails, it falls back to a safe
+                            shut-in
+                            (all chokes = 0) to avoid constraint violation.</li>
+                        <li><strong>Gas Constraints:</strong> Fully supports gas capacity limits (<code>lim_gas</code>)
+                            throughout the network hierarchy. Internally, gas is managed and displayed strictly in
+                            <code>mcf/d</code>.
+                        </li>
+                        <li><strong>Stream Day vs Calendar:</strong> The engine solves constraints using post-choke
+                            <em>Stream Day</em> potentials. Availability factors are then applied to calculate
+                            <em>Calendar</em> rates for cumulative tracking and economics, ensuring constraints are
+                            physically respected before time dilation.
+                        </li>
+                        <li><strong>Inertia Handling:</strong> Includes a penalty in the objective function to minimize
+                            rapid changes in well chokes, reflecting real-world operational stability.</li>
+                        <li><strong>Weighted Objective:</strong> Prioritizes Oil maximization while allowing small
+                            weights
+                            for Gas (1e-4) and Water (1e-5) to ensure full resource utilization.</li>
+                    </ul>
+                </div>
+            </div>
 
-            <h3 id="logic-io">💾 logic_io.py (Data Handler)</h3>
-            <p>Bridges the UI state, external data sources, and the simulation engine.</p>
-            <ul>
-                <li><code>get_data_from_inspector(...)</code>: Extracts and normalizes data from the <strong>Data
-                        Inspector</strong> session state into the format required by the simulation engine.</li>
-                <li><code>load_config_file(...)</code>: Parses the Excel configuration, including new fields for Gas
-                    Limits and profile name mappings.</li>
-                <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
-                    columns (Date, Oil, Water, Gas), and performing unit conversions to Base Units (stb/d, mcf/d).</li>
-                <li><strong>Persistence:</strong> Automatically captures Data Inspector mappings and profile
-                    associations when saving the project configuration.</li>
-            </ul>
+            <div class="module-card" id="logic-econ">
+                <h3>💰 logic_econ.py (The Financial Engine)</h3>
+                <p>Handles all money-related calculations.</p>
+                <ul>
+                    <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex.
+                        Calculates
+                        Project NPV using the global discount rate.</li>
+                    <li><code>calculate_irr_robust(cashflows)</code>: Hybrid Grid Search + Bisection algorithm for
+                        robust
+                        IRR discovery.</li>
+                </ul>
+            </div>
+
+            <div class="module-card" id="logic-io">
+                <h3>💾 logic_io.py (Data Handler)</h3>
+                <p>Bridges the UI state, external data sources, and the simulation engine.</p>
+                <ul>
+                    <li><code>get_data_from_inspector(...)</code>: Extracts and normalizes data from the <strong>Data
+                            Inspector</strong> session state into the format required by the simulation engine.</li>
+                    <li><code>load_config_file(...)</code>: Parses the Excel configuration, including new fields for Gas
+                        Limits and profile name mappings.</li>
+                    <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
+                        columns (Date, Oil, Water, Gas), and performing unit conversions to Base Units (stb/d, mcf/d).
+                    </li>
+                    <li><strong>Persistence:</strong> Automatically captures Data Inspector mappings and profile
+                        associations when saving the project configuration.</li>
+                </ul>
+            </div>
 
             <h3 id="view-topology">🖼️ view_topology.py (Network Builder)</h3>
             <p>Visualizes the production network and allows for real-time hierarchy modifications.</p>
