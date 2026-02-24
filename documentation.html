@@ -229,6 +229,7 @@
             <li>
                 <a href="#overview" class="main-link">1. Project Overview</a>
                 <ul class="sub-nav">
+                    <li><a href="#production-modelling">Production Modelling</a></li>
                     <li><a href="#structure">File Structure</a></li>
                 </ul>
             </li>
@@ -237,7 +238,6 @@
                 <a href="#algorithms" class="main-link">3. Algorithm and Methodology</a>
                 <ul class="sub-nav">
                     <li><a href="#linear-programming">LP Allocation</a></li>
-                    <li><a href="#production-modelling">Production Modelling</a></li>
                     <li><a href="#assumptions">Assumptions & Limitations</a></li>
                     <li><a href="#data-inspector-workflow">Data Inspector Workflow</a></li>
                 </ul>
@@ -278,6 +278,59 @@
                 decline assumptions, and optimizes choking to respect surface and network constraints. Reservoir
                 dynamics, pressure communication, and backpressure feedback are not explicitly simulated.
             </div>
+
+            <h3 id="production-modelling">Introduction to Production Modelling</h3>
+
+            <p>
+                The Field Development Planner evaluates multiple development cases by aggregating production from
+                individual wells using standalone well performance profiles. Each well profile represents an
+                unconstrained production potential and is treated as an independent source within the allocation
+                engine.
+            </p>
+
+            <p>
+                For a given development case, individual well profiles are <em>stacked</em> in time to form an
+                aggregate production forecast. The combined production is then constrained to fit within the
+                available receiving facilities and network capacities. Where aggregate unconstrained production
+                exceeds system limits, wells are dynamically choked back through the Linear Programming (LP)
+                allocation engine.
+            </p>
+
+            <p>
+                At each simulation timestep, the model optimizes well choke settings to maximize oil production,
+                both instantaneously and over the life of the field, subject to active constraints. The optimization
+                explicitly enforces limits on total liquid production, oil production, water production, and gas
+                production across the network hierarchy.
+            </p>
+
+            <p>
+                <strong>Stream Day vs Calendar Consistency:</strong> The capacity constraints and allocations are
+                evaluated rigorously against <em>Stream Day</em> rates (the instantaneous potential before accounting
+                for availability offsets). Calendar day adjustments and availability factors are handled downstream
+                strictly for cumulative reserves tracking and economics. This prevents artificial availability dilution
+                from erroneously satisfying physical bottlenecks.
+            </p>
+
+            <p>
+                Production curtailment is allocated across wells by the LP solver in a consistent and repeatable
+                manner. Oil production is prioritized through objective function weighting, while gas and water
+                production are allowed to fill spare capacity without displacing oil unless explicitly constrained.
+                If the LP engine fails to solve the constraints, it performs a safe auto-shut-in fallback to ensure
+                network integrity.
+            </p>
+
+            <p>
+                Well performance decline is modeled as a function of <strong>cumulative production outtake</strong> from
+                each individual well. As cumulative production increases, the effective well potential declines
+                accordingly. Cumulative tracking is performed on a per-well basis, ensuring that decline behavior
+                remains consistent even when wells are intermittently choked or constrained by facilities.
+            </p>
+
+            <p>
+                This methodology enables rapid and transparent comparison of development cases with different well
+                counts, phasing strategies, and constraint regimes, while maintaining computational efficiency and
+                full traceability of production deferment and allocation behavior.
+            </p>
 
             <h3 id="structure">🗂️ File Structure</h3>
             <p>The project uses a flat, modular structure to separate concerns (UI vs. Physics vs. Finance).</p>
@@ -426,60 +479,7 @@ pytest</code></pre>
                 </li>
             </ul>
 
-            <h3 id="production-modelling">B. Production Modelling Methodology</h3>
-
-            <p>
-                The Field Development Planner evaluates multiple development cases by aggregating production from
-                individual wells using standalone well performance profiles. Each well profile represents an
-                unconstrained production potential and is treated as an independent source within the allocation
-                engine.
-            </p>
-
-            <p>
-                For a given development case, individual well profiles are <em>stacked</em> in time to form an
-                aggregate production forecast. The combined production is then constrained to fit within the
-                available receiving facilities and network capacities. Where aggregate unconstrained production
-                exceeds system limits, wells are dynamically choked back through the Linear Programming (LP)
-                allocation engine.
-            </p>
-
-            <p>
-                At each simulation timestep, the model optimizes well choke settings to maximize oil production,
-                both instantaneously and over the life of the field, subject to active constraints. The optimization
-                explicitly enforces limits on total liquid production, oil production, water production, and gas
-                production across the network hierarchy.
-            </p>
-
-            <p>
-                <strong>Stream Day vs Calendar Consistency:</strong> The capacity constraints and allocations are
-                evaluated rigorously against <em>Stream Day</em> rates (the instantaneous potential before accounting
-                for availability offsets). Calendar day adjustments and availability factors are handled downstream
-                strictly for cumulative reserves tracking and economics. This prevents artificial availability dilution
-                from erroneously satisfying physical bottlenecks.
-            </p>
-
-            <p>
-                Production curtailment is allocated across wells by the LP solver in a consistent and repeatable
-                manner. Oil production is prioritized through objective function weighting, while gas and water
-                production are allowed to fill spare capacity without displacing oil unless explicitly constrained.
-                If the LP engine fails to solve the constraints, it performs a safe auto-shut-in fallback to ensure
-                network integrity.
-            </p>
-
-            <p>
-                Well performance decline is modeled as a function of <strong>cumulative production outtake</strong> from
-                each individual well. As cumulative production increases, the effective well potential declines
-                accordingly. Cumulative tracking is performed on a per-well basis, ensuring that decline behavior
-                remains consistent even when wells are intermittently choked or constrained by facilities.
-            </p>
-
-            <p>
-                This methodology enables rapid and transparent comparison of development cases with different well
-                counts, phasing strategies, and constraint regimes, while maintaining computational efficiency and
-                full traceability of production deferment and allocation behavior.
-            </p>
-
-            <h3 id="assumptions">C. Assumptions &amp; Limitations</h3>
+            <h3 id="assumptions">B. Assumptions &amp; Limitations</h3>
 
             <p>
                 It is critical to understand the boundaries and intended use of this model. The Field Development
@@ -540,7 +540,7 @@ pytest</code></pre>
                 </li>
             </ol>
 
-            <h3 id="data-inspector-workflow">D. Data Inspector Workflow</h3>
+            <h3 id="data-inspector-workflow">C. Data Inspector Workflow</h3>
             <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
             <ul>
                 <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
@@ -629,46 +629,62 @@ pytest</code></pre>
                 </ul>
             </div>
 
-            <h3 id="view-topology">🖼️ view_topology.py (Network Builder)</h3>
-            <p>Visualizes the production network and allows for real-time hierarchy modifications.</p>
-            <ul>
-                <li><strong>Interactive Map:</strong> Uses the Sankey diagram from <code>logic_viz</code> to show flow
-                    distribution.</li>
-                <li><strong>Node Editing:</strong> UI for updating production limits (Oil, Gas, Water) and sink
-                    capacities directly.</li>
-            </ul>
+            <div class="module-card" id="view-topology">
+                <h3>🖼️ view_topology.py (Network Builder)</h3>
+                <p>Visualizes the production network and allows for real-time hierarchy modifications.</p>
+                <ul>
+                    <li><strong>Interactive Map:</strong> Uses the Sankey diagram from <code>logic_viz</code> to show
+                        flow
+                        distribution.</li>
+                    <li><strong>Node Editing:</strong> UI for updating production limits (Oil, Gas, Water) and sink
+                        capacities directly.</li>
+                </ul>
+            </div>
 
-            <h3 id="view-simulation">🖼️ view_simulation.py (Results Dashboard)</h3>
-            <p>Renders the core simulation outputs after the LP engine completes its run.</p>
-            <ul>
-                <li><strong>Stacked Area Plots:</strong> Visualizes production for Oil, Water, Gas, and Liquid against
-                    facility limits.</li>
-                <li><strong>Sparklines:</strong> Micro-charts for quick well-by-well performance review.</li>
-            </ul>
+            <div class="module-card" id="view-simulation">
+                <h3>🖼️ view_simulation.py (Results Dashboard)</h3>
+                <p>Renders the core simulation outputs after the LP engine completes its run.</p>
+                <ul>
+                    <li><strong>Stacked Area Plots:</strong> Visualizes production for Oil, Water, Gas, and Liquid
+                        against
+                        facility limits.</li>
+                    <li><strong>Sparklines:</strong> Micro-charts for quick well-by-well performance review.</li>
+                </ul>
+            </div>
 
-            <h3 id="view-inspector">🖼️ view_inspector.py (Data Normalizer)</h3>
-            <p>A dedicated tool for uploading raw Excel/CSV data and standardizing it.</p>
-            <ul>
-                <li><strong>Column Mapping:</strong> Users map heterogeneous headers (e.g., "Prod_Oil" vs "o_rate") to
-                    internal standards.</li>
-                <li><strong>Unit Conversion:</strong> Handles volumetric conversions (e.g., m3 to stb) on the fly.</li>
-            </ul>
+            <div class="module-card" id="view-inspector">
+                <h3>🖼️ view_inspector.py (Data Normalizer)</h3>
+                <p>A dedicated tool for uploading raw Excel/CSV data and standardizing it.</p>
+                <ul>
+                    <li><strong>Column Mapping:</strong> Users map heterogeneous headers (e.g., "Prod_Oil" vs "o_rate")
+                        to
+                        internal standards.</li>
+                    <li><strong>Unit Conversion:</strong> Handles volumetric conversions (e.g., m3 to stb) on the fly.
+                    </li>
+                </ul>
+            </div>
 
-            <h3 id="view-scenarios">🖼️ view_scenarios.py (Case Manager)</h3>
-            <p>Manages multiple simulation cases and enables comparative studies.</p>
-            <ul>
-                <li><strong>Case Persistence:</strong> Save and load entire project states (Topology + Profiles).</li>
-                <li><strong>Sensitivity Analysis:</strong> Tools for batching simulations with varied parameters.</li>
-            </ul>
+            <div class="module-card" id="view-scenarios">
+                <h3>🖼️ view_scenarios.py (Case Manager)</h3>
+                <p>Manages multiple simulation cases and enables comparative studies.</p>
+                <ul>
+                    <li><strong>Case Persistence:</strong> Save and load entire project states (Topology + Profiles).
+                    </li>
+                    <li><strong>Sensitivity Analysis:</strong> Tools for batching simulations with varied parameters.
+                    </li>
+                </ul>
+            </div>
 
-            <h3 id="logic-viz">📊 logic_viz.py (Visualization Engine)</h3>
-            <p>Provides the charting logic that powers the View modules.</p>
-            <ul>
-                <li><code>plot_network_sankey(...)</code>: Generates the complex Sankey diagram used in the topology
-                    view, including constraint loss logic.</li>
-                <li><strong>Theming:</strong> Centralized Plotly styling and color palettes for consistent UI
-                    look-and-feel.</li>
-            </ul>
+            <div class="module-card" id="logic-viz">
+                <h3>📊 logic_viz.py (Visualization Engine)</h3>
+                <p>Provides the charting logic that powers the View modules.</p>
+                <ul>
+                    <li><code>plot_network_sankey(...)</code>: Generates the complex Sankey diagram used in the topology
+                        view, including constraint loss logic.</li>
+                    <li><strong>Theming:</strong> Centralized Plotly styling and color palettes for consistent UI
+                        look-and-feel.</li>
+                </ul>
+            </div>
         </section>
 
 
