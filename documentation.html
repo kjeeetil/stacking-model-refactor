@@ -194,6 +194,30 @@
             color: #777;
             text-align: center;
         }
+
+        /* Module Cards */
+        .module-card {
+            background-color: #fff;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .module-card:hover {
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+            transform: translateY(-2px);
+        }
+
+        .module-card h3 {
+            margin-top: 0;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            color: var(--secondary-color);
+        }
     </style>
 </head>
 
@@ -276,7 +300,7 @@
                         <td><code>logic_sim.py</code></td>
                         <td>⚙️ Allocation Engine</td>
                         <td>Optimization engine using <strong>Linear Programming (LP)</strong> for production
-                            allocation with gas constraints.</td>
+                            allocation with water, oil, liquid, and gas constraints.</td>
                     </tr>
                     <tr>
                         <td><code>logic_econ.py</code></td>
