@@ -182,6 +182,8 @@
             <li><a href="#logic-viz">logic_viz.py</a></li>
             <li><a href="#algorithms">3. Key Algorithms</a></li>
             <li><a href="#linear-programming">LP Allocation</a></li>
+            <li><a href="#production-modelling">Production Modelling Methodology</a></li>
+            <li><a href="#assumptions">Assumptions & Limitations</a></li>
             <li><a href="#data-inspector-workflow">Data Inspector</a></li>
             <li><a href="#utilities">4. Utilities & Testing</a></li>
             <li><a href="#running">5. How to Run</a></li>
@@ -199,11 +201,12 @@
                 through a constrained network topology. It calculates allocation factors (flow rates, bottlenecks,
                 deferments) and
                 economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+
             <div class="callout">
-                <strong>Note:</strong> This tool is a <em>Production Allocation Optimizer</em>, not a Reservoir or
-                Physics Simulator. It assumes that the input well potentials (Reservoir Physics, IPR, VLP) are fixed
-                boundary conditions and do not change based on surface network backpressure or other dynamic
-                interactions.
+                <strong>Important:</strong> This tool is a <em>Production Allocation Optimizer</em>, not a Reservoir
+                or Physics Simulator. It aggregates standalone well production profiles, applies cumulative
+                decline assumptions, and optimizes choking to respect surface and network constraints. Reservoir
+                dynamics, pressure communication, and backpressure feedback are not explicitly simulated.
             </div>
 
             <h3 id="structure">🗂️ File Structure</h3>
@@ -408,19 +411,113 @@
             </li>
         </ul>
 
-        <h3 id="assumptions">B. Assumptions & Limitations</h3>
-        <p>It is critical to understand the boundaries of this model:</p>
+        <!-- NEW SECTION ADDED -->
+        <h3 id="production-modelling">B. Production Modelling Methodology</h3>
+
+        <p>
+            The Field Development Planner evaluates multiple development cases by aggregating production from
+            individual wells using standalone well performance profiles. Each well profile represents an
+            unconstrained production potential and is treated as an independent source within the allocation
+            engine.
+        </p>
+
+        <p>
+            For a given development case, individual well profiles are <em>stacked</em> in time to form an
+            aggregate production forecast. The combined production is then constrained to fit within the
+            available receiving facilities and network capacities. Where aggregate unconstrained production
+            exceeds system limits, wells are dynamically choked back through the Linear Programming (LP)
+            allocation engine.
+        </p>
+
+        <p>
+            At each simulation timestep, the model optimizes well choke settings to maximize oil production,
+            both instantaneously and over the life of the field, subject to active constraints. The optimization
+            explicitly enforces limits on total liquid production, oil production, water production, and gas
+            production across the network hierarchy.
+        </p>
+
+        <p>
+            Production curtailment is allocated across wells by the LP solver in a consistent and repeatable
+            manner. Oil production is prioritized through objective function weighting, while gas and water
+            production are allowed to fill spare capacity without displacing oil unless constrained.
+        </p>
+
+        <p>
+            Well performance decline is modeled as a function of <strong>cumulative production outtake</strong> from
+            each individual well. As cumulative production increases, the effective well potential declines
+            accordingly. Cumulative tracking is performed on a per-well basis, ensuring that decline behavior
+            remains consistent even when wells are intermittently choked or constrained by facilities.
+        </p>
+
+        <p>
+            This methodology enables rapid and transparent comparison of development cases with different well
+            counts, phasing strategies, and constraint regimes, while maintaining computational efficiency and
+            full traceability of production deferment and allocation behavior.
+        </p>
+
+        <!-- UPDATED ASSUMPTIONS SECTION -->
+        <h3 id="assumptions">C. Assumptions &amp; Limitations</h3>
+
+        <p>
+            It is critical to understand the boundaries and intended use of this model. The Field Development
+            Planner is designed for comparative development screening and capacity-constrained production
+            evaluation, not detailed reservoir or operational forecasting.
+        </p>
+
         <ol>
-            <li><strong>Fixed Potentials:</strong> The model assumes that the generic "Well Potential" profiles provided
-                (I/O) are static. It does not calculate Inflow Performance Relationships (IPR) or Vertical Lift
-                Performance (VLP) dynamically.</li>
-            <li><strong>No Backpressure:</strong> Choking a well in the model does not increase its potential in future
-                steps (i.e., no cumulative reservoir pressure benefit from deferment).</li>
-            <li><strong>Composition:</strong> GOR and Water Cut are derived directly from the input profiles and are not
-                compositionally simulated.</li>
+            <li>
+                <strong>Standalone Well Potentials:</strong>
+                Individual well profiles are treated as standalone production potentials. The model does not
+                explicitly simulate reservoir pressure communication, well-to-well interference, or changes
+                in sweep efficiency resulting from well density or pattern evolution.
+            </li>
+
+            <li>
+                <strong>Cumulative-Based Decline:</strong>
+                Well performance decline is driven by cumulative production outtake rather than time-dependent
+                reservoir simulation. Transient effects such as rate-dependent drawdown, acceleration of water
+                or gas breakthrough due to production redistribution, or evolving inflow behavior are not
+                explicitly represented.
+            </li>
+
+            <li>
+                <strong>Choking Optimization Scope:</strong>
+                Choking decisions are optimized purely within the mathematical framework of the LP solver to
+                maximize oil production subject to constraints. Operational considerations such as minimum
+                stable rates, well management philosophy, flow assurance risks, or preferential well
+                prioritization are not explicitly modeled unless encoded as constraints.
+            </li>
+
+            <li>
+                <strong>No Backpressure or Deferment Recovery:</strong>
+                Choking a well does not increase its future potential. Deferred production does not result in
+                reservoir pressure recovery or enhanced future deliverability. Well potentials are treated as
+                fixed boundary conditions aside from cumulative decline effects.
+            </li>
+
+            <li>
+                <strong>Static Fluid Composition:</strong>
+                GOR and water cut behavior are taken directly from the input profiles and are not dynamically
+                recalculated. The model does not perform compositional or phase-behavior simulation.
+            </li>
+
+            <li>
+                <strong>Continuous and Idealized Operations:</strong>
+                The model assumes continuous and smoothly adjustable production control. Short-term
+                operational effects such as downtime, start-up transients, control system limitations, or
+                intervention-related outages are not represented unless explicitly imposed.
+            </li>
+
+            <li>
+                <strong>Intended Use:</strong>
+                Results should be interpreted as indicative of relative development performance and
+                capacity-constrained potential. The tool is well suited for concept screening, scenario
+                comparison, and high-level economic assessment, but it is not a substitute for full-field
+                dynamic reservoir and production system simulation.
+            </li>
         </ol>
 
-        <h3 id="data-inspector-workflow">C. Data Inspector Workflow</h3>
+        <h3 id="data-inspector-workflow">D. Data Inspector Workflow</h3>
         <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
         <ul>
             <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
