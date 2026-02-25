@@ -119,53 +119,114 @@ def render():
 
         if files:
             staging = load_excel_files(files)
-            sel_src = st.selectbox("Source Sheet", list(staging.keys()), key="sand_src_sheet")
 
-            if sel_src:
-                st.caption("Map Columns:")
-                with st.form("sand_import_form"):
+            # --- BATCH / SINGLE CONFIGURATION ---
+            st.divider()
+            c_mode1, c_mode2 = st.columns([1, 1])
+            is_batch = c_mode1.checkbox("Batch Import (Apply settings to multiple files)", value=False, key="sand_is_batch")
+
+            # Source Selection
+            src_options = list(staging.keys())
+            if not src_options:
+                st.warning("No valid sheets found in uploaded files.")
+            else:
+                sel_src = st.selectbox(
+                    "Template Sheet (for configuration & preview)",
+                    src_options,
+                    key="sand_src_sheet"
+                )
+
+                if sel_src:
                     df_prev = staging[sel_src]
                     cols = list(df_prev.columns)
 
-                    name = st.text_input("Profile Name", value=sel_src.split('|')[-1].strip())
-                    sheet_hint = sel_src.split('|')[1].strip() if '|' in sel_src else ""
-                    sheet_in = st.text_input("Sheet Name (Optional)", value=sheet_hint, help="Specify sheet name if loading from external file later.")
+                    # --- CONFIGURATION (NO FORM) ---
+                    st.caption("Step 1: Map Columns (based on Template)")
 
                     c1, c2, c3, c4 = st.columns(4)
-                    d_col = c1.selectbox("Date Col", ["(Index)"] + cols)
-                    o_col = c2.selectbox("Oil Col", cols, index=0)
-                    w_col = c3.selectbox("Water Col", ["None"] + cols)
-                    g_col = c4.selectbox("Gas Col", ["None"] + cols)
+                    d_col = c1.selectbox("Date Col", ["(Index)"] + cols, key="sand_d_col")
+                    o_col = c2.selectbox("Oil Col", cols, index=0, key="sand_o_col")
+                    w_col = c3.selectbox("Water Col", ["None"] + cols, key="sand_w_col")
+                    g_col = c4.selectbox("Gas Col", ["None"] + cols, key="sand_g_col")
 
-                    st.caption("Optional Settings")
+                    st.caption("Step 2: Units & Format")
+                    c_u1, c_u2, c_skip, c_loc = st.columns(4)
+                    l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()), key="sand_l_unit")
+                    g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()), key="sand_g_unit")
+
+                    # Interactive Skip Rows
+                    skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0, key="sand_skip_v")
+                    locale = c_loc.selectbox("Number Format", ["US", "EU"], help="US: 1,000.00 | EU: 1.000,00", key="sand_locale")
+
                     c_d1, c_d2 = st.columns(2)
                     d_fmt_opts = ["", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
-                    d_fmt = c_d1.selectbox("Date Format (Optional)", d_fmt_opts, index=0)
+                    d_fmt = c_d1.selectbox("Date Format (Optional)", d_fmt_opts, index=0, key="sand_d_fmt")
                     if d_fmt == "":
-                        custom_fmt = c_d2.text_input("Custom Format (e.g. %d.%m.%Y)")
+                        custom_fmt = c_d2.text_input("Custom Format (e.g. %d.%m.%Y)", key="sand_custom_fmt")
                         if custom_fmt: d_fmt = custom_fmt
                     else:
-                        c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit")
+                        c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit", key="sand_custom_fmt_dis")
 
-                    c_u1, c_u2, c_skip, c_loc = st.columns(4)
-                    l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()))
-                    g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()))
-                    skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0)
-                    locale = c_loc.selectbox("Number Format", ["US", "EU"], help="US: 1,000.00 | EU: 1.000,00")
+                    # --- PREVIEW ---
+                    st.caption(f"Preview: {sel_src} (Top 10 Rows after Skip)")
+                    try:
+                        # Apply Skip
+                        if skip_v > 0:
+                            df_show = df_prev.iloc[skip_v:].head(10)
+                        else:
+                            df_show = df_prev.head(10)
+                        st.dataframe(df_show, use_container_width=True)
+                    except Exception as e:
+                        st.error(f"Preview Error: {e}")
 
-                    if st.form_submit_button("📥 Add Profile"):
-                        st.session_state['sandbox_loaded_data'][name] = df_prev
-                        st.session_state['sandbox_column_map'][name] = {
-                            'Date': d_col, 'Oil': o_col,
-                            'Water': None if w_col == "None" else w_col,
-                            'Gas': None if g_col == "None" else g_col,
-                            'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
-                            'Date_Format': d_fmt if d_fmt else None,
-                            'Number_Format': locale,
-                            'Sheet': sheet_in if sheet_in else None
-                        }
-                        st.success(f"Added {name}")
-                        st.rerun()
+                    # --- IMPORT ACTION ---
+                    st.divider()
+                    st.caption("Step 3: Import")
+
+                    target_sheets = []
+                    profile_name_map = {} # sheet_key -> final_name
+
+                    if is_batch:
+                        target_sheets = st.multiselect("Select Sheets to Import", options=src_options, default=src_options, key="sand_batch_targets")
+                    else:
+                        # Single mode
+                        target_sheets = [sel_src]
+                        name_in = st.text_input("Profile Name", value=sel_src.split('|')[-1].strip(), key="sand_name_in")
+                        sheet_in = st.text_input("Sheet Name (Optional)", value=sel_src.split('|')[1].strip() if '|' in sel_src else "", help="Specify sheet name if loading from external file later.", key="sand_sheet_in")
+                        profile_name_map[sel_src] = (name_in, sheet_in)
+
+                    if st.button("📥 Import Profile(s)", type="primary", key="sand_import_btn"):
+                        count = 0
+                        for sheet_key in target_sheets:
+                            try:
+                                # Data
+                                df_target = staging[sheet_key]
+
+                                # Name & Metadata
+                                if is_batch:
+                                    final_name = sheet_key
+                                    final_sheet_meta = sheet_key.split('|')[1].strip() if '|' in sheet_key else None
+                                else:
+                                    final_name, final_sheet_meta = profile_name_map[sel_src]
+                                    if not final_sheet_meta: final_sheet_meta = None
+
+                                st.session_state['sandbox_loaded_data'][final_name] = df_target
+                                st.session_state['sandbox_column_map'][final_name] = {
+                                    'Date': d_col, 'Oil': o_col,
+                                    'Water': None if w_col == "None" else w_col,
+                                    'Gas': None if g_col == "None" else g_col,
+                                    'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
+                                    'Date_Format': d_fmt if d_fmt else None,
+                                    'Number_Format': locale,
+                                    'Sheet': final_sheet_meta
+                                }
+                                count += 1
+                            except Exception as e:
+                                st.error(f"Failed to import {sheet_key}: {e}")
+
+                        if count > 0:
+                            st.success(f"Successfully imported {count} profile(s)!")
+                            st.rerun()
 
     if not st.session_state['sandbox_loaded_data']:
         st.info("👈 Open Settings to upload and import data.")
@@ -275,7 +336,7 @@ def render():
                         fmt_idx = 0
                         if curr_fmt in d_fmt_opts: fmt_idx = d_fmt_opts.index(curr_fmt)
 
-                        new_d_fmt = c_df1.selectbox("Format", d_fmt_opts, index=fmt_idx, key="edit_d_fmt")
+                        new_d_fmt = c_df1.selectbox("Format", d_fmt_opts, index=fmt_idx, key=f"sand_edit_d_fmt_{sel_prof}")
                         if new_d_fmt == "":
                              custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "")
                              if custom_d_fmt: new_d_fmt = custom_d_fmt
