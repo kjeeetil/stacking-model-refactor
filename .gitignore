@@ -17,6 +17,7 @@
 !view_inspector.py
 !documentation.html
 !logic_units.py
+!logic_qa.py
 
 # 4. Whitelist test and verification files
 !test_*.py
