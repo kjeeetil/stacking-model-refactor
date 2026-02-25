@@ -9,6 +9,7 @@ import plotly.graph_objects as go # type: ignore
 import logic_sim # type: ignore
 import logic_econ # type: ignore
 import logic_io # type: ignore
+from typing import List
 
 def render(well_data, active_schedule):
     col_scen, col_run = st.columns([1, 1])

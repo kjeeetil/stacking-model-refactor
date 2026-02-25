@@ -21,3 +21,6 @@
 
 # 6. Whitelist the gitignore file itself
 !.gitignore
+
+# 7. CI/CD
+!environment.yml

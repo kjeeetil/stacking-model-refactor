@@ -1,0 +1,19 @@
+name: base
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - pandas
+  - numpy
+  - plotly
+  - openpyxl
+  - xlsxwriter
+  - scipy
+  - networkx
+  - pytest
+  - flake8
+  - pip:
+    - streamlit
+    - python-calamine
