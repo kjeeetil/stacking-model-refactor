@@ -619,9 +619,10 @@ pytest</code></pre>
                         <code>view_*</code> modules, keeping the core controller clean.
                     </li>
                     <li><strong>Pre-simulation Checks:</strong> Performs essential data integrity checks before
-                        dispatching to the simulation engine. This includes identifying "orphaned" wells (wells present
-                        in the schedule but missing from the topological network) and automatically appending them to
-                        the root node (e.g., FPSO) to prevent data loss or crashes during simulation runs.</li>
+                        dispatching to the simulation engine. This includes identifying "orphaned" wells (wells marked
+                        as active in the schedule but missing from the topological network graph). Instead of
+                        automatically appending them, the application proactively flags them with a warning and excludes
+                        them from the simulation to prevent mathematically unbounded potentials or solver errors.</li>
                 </ul>
             </div>
 
@@ -700,7 +701,8 @@ pytest</code></pre>
                         gracefully reporting file-not-found errors to the UI.</li>
                     <li><strong>Data Export:</strong> Contains formatters (<code>convert_df_to_excel</code>,
                         <code>get_export_buffer</code>) to package simulation results and standardized profile data into
-                        ready-to-use user downloads.</li>
+                        ready-to-use user downloads.
+                    </li>
                 </ul>
             </div>
 
