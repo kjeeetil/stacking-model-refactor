@@ -10,6 +10,7 @@ from typing import Any, Dict
 # Constants
 # Constants
 import logic_units as units # type: ignore
+import logic_qa # type: ignore
 
 # Factors moved to logic_units
 LIQUID_FACTORS = units.LIQUID_FACTORS
@@ -64,6 +65,9 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                 # NORMALIZE via centralized logic
                 norm_df = units.normalize_profile(raw_df, cfg)
                 
+                # QA Check
+                qa_report = logic_qa.check_profile_quality(norm_df)
+
                 if not norm_df.empty:
                     # Extract availability before resample
                     availability_raw = None
@@ -99,7 +103,12 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                     processed_cache[profile_name] = norm_df.copy() # Store a copy just in case
 
                     well_data[w_name] = norm_df
-                    report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(norm_df)}
+
+                    r_dict = {'status': 'OK', 'source': profile_name, 'points': len(norm_df)}
+                    if qa_report['status'] != 'OK':
+                        r_dict['qa_warnings'] = qa_report['issues']
+
+                    report[w_name] = r_dict
                 else:
                     report[w_name] = {'status': 'No Data', 'source': profile_name}
             else:

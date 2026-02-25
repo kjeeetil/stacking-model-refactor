@@ -5,6 +5,7 @@ import plotly.express as px # type: ignore
 import plotly.graph_objects as go # type: ignore
 from plotly.subplots import make_subplots # type: ignore
 import io
+import logic_qa
 
 # ==============================================================================
 # CONFIG & CONSTANTS
@@ -462,6 +463,61 @@ def render():
                         
                         st.caption("Standardized Data (Base Units: Oil/Water=stb/d, Gas=mcf/d)")
                         st.dataframe(norm_preview.head(50), use_container_width=True)
+
+                        # --- DATA QUALITY SECTION ---
+                        st.divider()
+                        st.subheader("🏥 Data Health Check")
+
+                        report = logic_qa.check_profile_quality(norm_preview)
+
+                        if report['status'] == 'OK':
+                            st.success("✅ Profile is healthy! No critical issues found.")
+                        else:
+                            st.warning("⚠️ Data Quality Issues Found")
+
+                            with st.expander("View Details", expanded=True):
+                                for issue in report['issues']:
+                                    st.write(f"- **{issue}**")
+                                    # Format details nicely
+                                    det = report['details'].get(issue.lower().replace(' ', '_'), '')
+                                    if isinstance(det, list):
+                                        st.caption(", ".join(det))
+                                    elif det:
+                                        st.caption(str(det))
+
+                            st.markdown("#### Suggested Fixes")
+                            plan = logic_qa.get_sanitization_plan(report)
+                            for p in plan:
+                                st.write(f"• {p}")
+
+                            if st.button("🔧 Apply Fixes (Sanitize)", key=f"btn_sanitize_{sel_prof}"):
+                                try:
+                                    # Apply Sanitization
+                                    clean_df = logic_qa.sanitize_profile(norm_preview)
+
+                                    # Update Session State (Overwrite with clean data)
+                                    st.session_state['inspector_loaded_data'][sel_prof] = clean_df
+
+                                    # Update Map to point to new standardized columns
+                                    new_map = st.session_state['inspector_column_map'][sel_prof].copy()
+                                    new_map.update({
+                                        'Date': 'Unified_Date',
+                                        'Oil': 'Unified_Oil',
+                                        'Water': 'Unified_Water',
+                                        'Gas': 'Unified_Gas',
+                                        'Liquid_Unit': 'stb/d',
+                                        'Gas_Unit': 'mcf/d',
+                                        'Date_Format': None,
+                                        'Number_Format': 'US',
+                                        'Skip': 0
+                                    })
+
+                                    st.session_state['inspector_column_map'][sel_prof] = new_map
+
+                                    st.success("✅ Fixes applied! Profile updated to Standardized Format.")
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Error applying fixes: {e}")
                     
                     st.caption("Raw Data (First 20 rows)")
                     # Reorder columns to show mapped columns first
