@@ -9,6 +9,7 @@
 !app_inspector.py
 !logic_econ.py
 !logic_io.py
+!logic_qa.py
 !logic_sim.py
 !logic_viz.py
 !view_scenarios.py
