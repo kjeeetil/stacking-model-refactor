@@ -227,23 +227,28 @@
         <h3>Table of Contents</h3>
         <ul>
             <li>
-                <a href="#overview" class="main-link">1. Project Overview</a>
+                <a href="#introduction" class="main-link">1. Introduction</a>
                 <ul class="sub-nav">
                     <li><a href="#production-modelling">Production Modelling</a></li>
+                    <li><a href="#assumptions">Assumptions & Limitations</a></li>
+                </ul>
+            </li>
+            <li>
+                <a href="#overview" class="main-link">2. Project Overview</a>
+                <ul class="sub-nav">
                     <li><a href="#structure">File Structure</a></li>
                 </ul>
             </li>
-            <li><a href="#user-guide" class="main-link">2. User Guide</a></li>
+            <li><a href="#user-guide" class="main-link">3. User Guide</a></li>
             <li>
-                <a href="#algorithms" class="main-link">3. Algorithm and Methodology</a>
+                <a href="#algorithms" class="main-link">4. Algorithm and Methodology</a>
                 <ul class="sub-nav">
                     <li><a href="#linear-programming">LP Allocation</a></li>
-                    <li><a href="#assumptions">Assumptions & Limitations</a></li>
                     <li><a href="#data-inspector-workflow">Data Inspector Workflow</a></li>
                 </ul>
             </li>
             <li>
-                <a href="#modules" class="main-link">4. Module Documentation</a>
+                <a href="#modules" class="main-link">5. Module Documentation</a>
                 <ul class="sub-nav">
                     <li><a href="#app-py">app.py</a></li>
                     <li><a href="#logic-sim">logic_sim.py</a></li>
@@ -256,7 +261,7 @@
                     <li><a href="#logic-viz">logic_viz.py</a></li>
                 </ul>
             </li>
-            <li><a href="#utilities" class="main-link">5. Utilities & Testing</a></li>
+            <li><a href="#utilities" class="main-link">6. Utilities & Testing</a></li>
         </ul>
     </nav>
 
@@ -264,22 +269,10 @@
         <h1>📘 Field Development Planner</h1>
         <p><strong>Technical Documentation</strong></p>
 
-        <section id="overview">
-            <h2>1. Project Overview</h2>
-            <p><strong>Application Type:</strong> Streamlit Web Application (Python)</p>
-            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by allocating production
-                through a constrained network topology. It calculates allocation factors (flow rates, bottlenecks,
-                deferments) and
-                economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+        <section id="introduction">
+            <h2>1. Introduction</h2>
 
-            <div class="callout">
-                <strong>Important:</strong> This tool is a <em>Production Allocation Optimizer</em>, not a Reservoir
-                or Physics Simulator. It aggregates standalone well production profiles, applies cumulative
-                decline assumptions, and optimizes choking to respect surface and network constraints. Reservoir
-                dynamics, pressure communication, and backpressure feedback are not explicitly simulated.
-            </div>
-
-            <h3 id="production-modelling">Introduction to Production Modelling</h3>
+            <h3 id="production-modelling">A. Production Modelling Methodology</h3>
 
             <p>
                 The Field Development Planner evaluates multiple development cases by aggregating production from
@@ -304,12 +297,27 @@
             </p>
 
             <p>
-                <strong>Stream Day vs Calendar Consistency:</strong> The capacity constraints and allocations are
-                evaluated rigorously against <em>Stream Day</em> rates (the instantaneous potential before accounting
-                for availability offsets). Calendar day adjustments and availability factors are handled downstream
-                strictly for cumulative reserves tracking and economics. This prevents artificial availability dilution
-                from erroneously satisfying physical bottlenecks.
+                <strong>Stream Day vs Calendar Consistency:</strong> The simulation explicitly differentiates between
+                <em>Stream Day</em> (instantaneous flow potential) and <em>Calendar Day</em> (average flow accounting
+                for downtime) rates to ensure physical accuracy.
             </p>
+            <ul>
+                <li><strong>Input Data & Availability Assumptions:</strong> Unconstrained well profiles provided via the
+                    Data Inspector are assumed to represent <em>Calendar Day</em> rates (as is typical for reservoir
+                    model outputs). During initialization, the simulation parses the availability schedule (e.g., 90% or
+                    0.90 uptime) assigned to each well from the configuration. It then "re-inflates" the input profiles
+                    into instantaneous <em>Stream Day</em> potentials by dividing the given Calendar rate by the
+                    availability factor.</li>
+                <li><strong>Constraint Evaluation:</strong> The linear programming solver evaluates capacity constraints
+                    and network allocations rigorously against these <em>Stream Day</em> rates. This prevents artificial
+                    availability dilution from erroneously satisfying physical bottlenecks—facilities must handle the
+                    actual instantaneous flow, not a time-averaged rate.</li>
+                <li><strong>Cumulative Tracking & Economics:</strong> After the allocation engine calculates the
+                    optimally choked Stream Day rates, these are multiplied back by the downtime factors to yield the
+                    constrained <em>Calendar Day</em> rates. These Calendar metrics are used downstream strictly for
+                    calculating cumulative production (which drives performance decline) and computing project
+                    economics.</li>
+            </ul>
 
             <p>
                 Production curtailment is allocated across wells by the LP solver in a consistent and repeatable
@@ -331,6 +339,83 @@
                 counts, phasing strategies, and constraint regimes, while maintaining computational efficiency and
                 full traceability of production deferment and allocation behavior.
             </p>
+
+            <h3 id="assumptions">B. Assumptions &amp; Limitations</h3>
+
+            <p>
+                It is critical to understand the boundaries and intended use of this model. The Field Development
+                Planner is designed for comparative development screening and capacity-constrained production
+                evaluation, not detailed reservoir or operational forecasting.
+            </p>
+
+            <ol>
+                <li>
+                    <strong>Standalone Well Potentials:</strong>
+                    Individual well profiles are treated as standalone production potentials. The model does not
+                    explicitly simulate reservoir pressure communication, well-to-well interference, or changes
+                    in sweep efficiency resulting from well density or pattern evolution.
+                </li>
+
+                <li>
+                    <strong>Cumulative-Based Decline:</strong>
+                    Well performance decline is driven by cumulative production outtake rather than time-dependent
+                    reservoir simulation. Transient effects such as rate-dependent drawdown, acceleration of water
+                    or gas breakthrough due to production redistribution, or evolving inflow behavior are not
+                    explicitly represented.
+                </li>
+
+                <li>
+                    <strong>Choking Optimization Scope:</strong>
+                    Choking decisions are optimized purely within the mathematical framework of the LP solver to
+                    maximize oil production subject to constraints. Operational considerations such as minimum
+                    stable rates, well management philosophy, flow assurance risks, or preferential well
+                    prioritization are not explicitly modeled unless encoded as constraints.
+                </li>
+
+                <li>
+                    <strong>No Backpressure or Deferment Recovery:</strong>
+                    Choking a well does not increase its future potential. Deferred production does not result in
+                    reservoir pressure recovery or enhanced future deliverability. Well potentials are treated as
+                    fixed boundary conditions aside from cumulative decline effects.
+                </li>
+
+                <li>
+                    <strong>Static Fluid Composition:</strong>
+                    GOR and water cut behavior are taken directly from the input profiles and are not dynamically
+                    recalculated. The model does not perform compositional or phase-behavior simulation.
+                </li>
+
+                <li>
+                    <strong>Continuous and Idealized Operations:</strong>
+                    The model assumes continuous and smoothly adjustable production control. Short-term
+                    operational effects such as downtime, start-up transients, control system limitations, or
+                    intervention-related outages are not represented unless explicitly imposed.
+                </li>
+
+                <li>
+                    <strong>Intended Use:</strong>
+                    Results should be interpreted as indicative of relative development performance and
+                    capacity-constrained potential. The tool is well suited for concept screening, scenario
+                    comparison, and high-level economic assessment, but it is not a substitute for full-field
+                    dynamic reservoir and production system simulation.
+                </li>
+            </ol>
+        </section>
+
+        <section id="overview">
+            <h2>2. Project Overview</h2>
+            <p><strong>Application Type:</strong> Streamlit Web Application (Python)</p>
+            <p><strong>Purpose:</strong> Optimizes oil & gas field development schedules by allocating production
+                through a constrained network topology. It calculates allocation factors (flow rates, bottlenecks,
+                deferments) and
+                economics (NPV, IRR, ROI) to allow for rapid scenario analysis.</p>
+
+            <div class="callout">
+                <strong>Important:</strong> This tool is a <em>Production Allocation Optimizer</em>, not a Reservoir
+                or Physics Simulator. It aggregates standalone well production profiles, applies cumulative
+                decline assumptions, and optimizes choking to respect surface and network constraints. Reservoir
+                dynamics, pressure communication, and backpressure feedback are not explicitly simulated.
+            </div>
 
             <h3 id="structure">🗂️ File Structure</h3>
             <p>The project uses a flat, modular structure to separate concerns (UI vs. Physics vs. Finance).</p>
@@ -396,7 +481,7 @@
         </section>
 
         <section id="user-guide">
-            <h2>2. User Guide</h2>
+            <h2>3. User Guide</h2>
 
             <h3>Requirements</h3>
             <p>Ensure you have the following in your <code>requirements.txt</code>:</p>
@@ -435,15 +520,31 @@ pytest</code></pre>
                 network constraints.</p>
 
             <h4>1. Variables</h4>
+            <p>The LP formulation relies on three primary continuous variables that link the well-level decisions to
+                system-level outcomes:</p>
             <ul>
-                <li><code>x<sub>i</sub></code>: Choke setting for well <em>i</em> (Continuous variable $[0, 1]$).</li>
-                <li><code>u<sub>i</sub></code>: Inertia term for well <em>i</em> (Represents absolute change in choke,
-                    $\ge
-                    0$).</li>
-                <li><code>y<sub>j</sub></code>: Flow at node <em>j</em> (Can represent Oil, Water, Gas, or Liquid
-                    depending
-                    on the constraint).</li>
+                <li><code>x<sub>i</sub></code>: <strong>Choke Setting</strong> for well <em>i</em>. This is the primary
+                    decision variable, bounded $[0, 1]$ (where 0 is fully shut-in and 1 is fully open). It acts as a
+                    direct multiplier on the well's unconstrained production potential.</li>
+                <li><code>y<sub>j</sub></code>: <strong>Flow at Node</strong> <em>j</em>. This represents the physical
+                    flow of a specific phase (Oil, Water, Gas, or Liquid) at a specific network node. It is defined as
+                    the sum of all upstream well potentials multiplied by their respective calculated chokes
+                    (<code>x<sub>i</sub></code>). These <code>y<sub>j</sub></code> nodes are what the physical facility
+                    capacities constrain.</li>
+                <li><code>u<sub>i</sub></code>: <strong>Inertia Term</strong> for well <em>i</em> ($\ge 0$). This is an
+                    auxiliary variable used to capture the absolute change in choke setting from the previous timestep
+                    ($|x_{i,t} - x_{i,t-1}|$).</li>
             </ul>
+            <p>
+                <strong>How they tie together:</strong> The allocation engine's primary goal is to find the optimal set
+                of well chokes (<code>x<sub>i</sub></code>). As these chokes are adjusted, they dictate the resulting
+                aggregate fluid flow <code>y<sub>j</sub></code> at every downstream manifold and facility node. If the
+                combined potential exceeds a facility limit, the physical constraints on <code>y<sub>j</sub></code>
+                force the solver to systematically reduce one or more upstream <code>x<sub>i</sub></code> variables. At
+                the same time, the solver monitors the difference between the new <code>x<sub>i</sub></code> and the
+                previous step's choke, using the inertia variable <code>u<sub>i</sub></code> to penalize unnecessary
+                oscillation and promote operational stability.
+            </p>
 
             <h4>2. Objective Function</h4>
             <p>The solver maximizes a weighted sum of production terms while minimizing "inertia" (rapid changes in well
@@ -479,68 +580,7 @@ pytest</code></pre>
                 </li>
             </ul>
 
-            <h3 id="assumptions">B. Assumptions &amp; Limitations</h3>
-
-            <p>
-                It is critical to understand the boundaries and intended use of this model. The Field Development
-                Planner is designed for comparative development screening and capacity-constrained production
-                evaluation, not detailed reservoir or operational forecasting.
-            </p>
-
-            <ol>
-                <li>
-                    <strong>Standalone Well Potentials:</strong>
-                    Individual well profiles are treated as standalone production potentials. The model does not
-                    explicitly simulate reservoir pressure communication, well-to-well interference, or changes
-                    in sweep efficiency resulting from well density or pattern evolution.
-                </li>
-
-                <li>
-                    <strong>Cumulative-Based Decline:</strong>
-                    Well performance decline is driven by cumulative production outtake rather than time-dependent
-                    reservoir simulation. Transient effects such as rate-dependent drawdown, acceleration of water
-                    or gas breakthrough due to production redistribution, or evolving inflow behavior are not
-                    explicitly represented.
-                </li>
-
-                <li>
-                    <strong>Choking Optimization Scope:</strong>
-                    Choking decisions are optimized purely within the mathematical framework of the LP solver to
-                    maximize oil production subject to constraints. Operational considerations such as minimum
-                    stable rates, well management philosophy, flow assurance risks, or preferential well
-                    prioritization are not explicitly modeled unless encoded as constraints.
-                </li>
-
-                <li>
-                    <strong>No Backpressure or Deferment Recovery:</strong>
-                    Choking a well does not increase its future potential. Deferred production does not result in
-                    reservoir pressure recovery or enhanced future deliverability. Well potentials are treated as
-                    fixed boundary conditions aside from cumulative decline effects.
-                </li>
-
-                <li>
-                    <strong>Static Fluid Composition:</strong>
-                    GOR and water cut behavior are taken directly from the input profiles and are not dynamically
-                    recalculated. The model does not perform compositional or phase-behavior simulation.
-                </li>
-
-                <li>
-                    <strong>Continuous and Idealized Operations:</strong>
-                    The model assumes continuous and smoothly adjustable production control. Short-term
-                    operational effects such as downtime, start-up transients, control system limitations, or
-                    intervention-related outages are not represented unless explicitly imposed.
-                </li>
-
-                <li>
-                    <strong>Intended Use:</strong>
-                    Results should be interpreted as indicative of relative development performance and
-                    capacity-constrained potential. The tool is well suited for concept screening, scenario
-                    comparison, and high-level economic assessment, but it is not a substitute for full-field
-                    dynamic reservoir and production system simulation.
-                </li>
-            </ol>
-
-            <h3 id="data-inspector-workflow">C. Data Inspector Workflow</h3>
+            <h3 id="data-inspector-workflow">B. Data Inspector Workflow</h3>
             <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
             <ul>
                 <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
@@ -555,7 +595,7 @@ pytest</code></pre>
         </section>
 
         <section id="modules">
-            <h2>4. Module Documentation</h2>
+            <h2>5. Module Documentation</h2>
 
             <div class="module-card" id="app-py">
                 <h3>🎮 app.py (The Orchestrator)</h3>
@@ -689,7 +729,7 @@ pytest</code></pre>
 
 
         <section id="utilities">
-            <h2>5. Utilities & Testing</h2>
+            <h2>6. Utilities & Testing</h2>
             <p>Developer scripts for validation and automated testing of the allocation logic.</p>
             <table>
                 <thead>
