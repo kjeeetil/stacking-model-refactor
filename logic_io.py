@@ -51,7 +51,8 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                         cols_to_resample = ['Unified_Oil', 'Unified_Water', 'Unified_Gas']
                         # Use existing columns
                         present_cols = [c for c in cols_to_resample if c in norm_df.columns]
-                        norm_df = norm_df[present_cols].resample('MS').mean().fillna(0.0).reset_index()
+                        # First resample to daily '1D' to average out sub-daily entries evenly, then to monthly 'MS'
+                        norm_df = norm_df[present_cols].resample('1D').mean().resample('MS').mean().fillna(0.0).reset_index()
 
                     # Put availability back
                     if availability_raw is not None:
