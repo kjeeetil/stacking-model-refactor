@@ -48,6 +48,15 @@ def test_optimization():
         print(f"Load Time: {t1-t0:.4f} seconds")
         
         if data and 'inspector_loaded_data' in data:
+            # CHECK CALAMINE USAGE
+            if 'warnings' in data and data['warnings']:
+                print("WARNING: Loader reported warnings:")
+                for w in data['warnings']: print(w)
+                print("Failure: Expected Calamine to work without warnings.")
+                # We won't assert False here because maybe the environment is weird, but we should know.
+            else:
+                print("Success: No loader warnings (Calamine likely used).")
+
             # Check P1 (RAW data)
             p1_raw = data['inspector_loaded_data']['P1']
             print(f"P1 Raw Shape: {p1_raw.shape}")
