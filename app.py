@@ -10,6 +10,7 @@ import view_topology # type: ignore
 import view_simulation # type: ignore
 import view_scenarios # type: ignore
 import view_inspector # type: ignore
+import view_sandbox # type: ignore
 
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
@@ -38,6 +39,11 @@ if 'cfg_econ' not in st.session_state:
 # Initialize Inspector State (so it's available for Schedule)
 if 'inspector_loaded_data' not in st.session_state: st.session_state['inspector_loaded_data'] = {}
 if 'inspector_column_map' not in st.session_state: st.session_state['inspector_column_map'] = {}
+
+# Initialize Sandbox State
+if 'sandbox_loaded_data' not in st.session_state: st.session_state['sandbox_loaded_data'] = {}
+if 'sandbox_column_map' not in st.session_state: st.session_state['sandbox_column_map'] = {}
+if 'sandbox_groups' not in st.session_state: st.session_state['sandbox_groups'] = {'Group 1': []}
 
 if not st.session_state['is_initialized']:
     st.title("Development Planner")
@@ -237,7 +243,7 @@ with st.sidebar:
 
 # --- TABS ---
 # --- TABS ---
-tab_net, tab_sim, tab_sens, tab_insp = st.tabs(["🌐 Topology", "▶️ Simulation", "🛠️ Scenarios", "🔬 Data Inspector"])
+tab_net, tab_sim, tab_sens, tab_insp, tab_sand = st.tabs(["🌐 Topology", "▶️ Simulation", "🛠️ Scenarios", "🔬 Data Inspector", "🧪 Profile Sandbox"])
 
 with tab_net:
     view_topology.render(well_data, active_schedule)
@@ -288,3 +294,6 @@ with tab_sens:
 
 with tab_insp:
     view_inspector.render()
+
+with tab_sand:
+    view_sandbox.render()
