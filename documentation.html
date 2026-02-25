@@ -730,7 +730,25 @@ pytest</code></pre>
 
         <section id="utilities">
             <h2>6. Utilities & Testing</h2>
-            <p>Developer scripts for validation and automated testing of the allocation logic.</p>
+
+            <h3>Purpose</h3>
+            <p>
+                The testing suite ensures the reliability, correctness, and stability of the Field Development Planner.
+                By validating everything from the underlying linear programming constraints to data ingestion processes,
+                the tests prevent regressions during continuous development and provide confidence in the output of the
+                core allocation engine and financial models.
+            </p>
+
+            <h3>Testing Framework</h3>
+            <p>
+                The project uses <strong>pytest</strong> as its primary testing framework.
+                A centralized, lightweight test runner script (<code>run_tests.py</code>) is provided to discover,
+                execute, and report on all test modules within the project. It simplifies execution and gracefully
+                handles environmental edge cases like Unicode encoding issues in Windows consoles.
+            </p>
+
+            <h3>Scope and Test Modules</h3>
+            <p>The testing suite covers various functional areas of the application:</p>
             <table>
                 <thead>
                     <tr>
@@ -741,22 +759,51 @@ pytest</code></pre>
                 <tbody>
                     <tr>
                         <td><code>run_tests.py</code></td>
-                        <td>A centralized, lightweight test framework to execute pytest tests.</td>
+                        <td>A lightweight test runner script for executing the <code>pytest</code> suite.</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_optimization.py</code></td>
+                        <td>Validates the core Linear Programming (LP) allocation engine, ensuring that all physical
+                            constraints (oil, gas, water, liquid limits) are strictly respected.</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_availability_logic.py</code><br><code>test_availability_integration.py</code>
+                        </td>
+                        <td>Verifies that operational availability factors are correctly parsed and applied accurately
+                            to differentiate between Stream Day capacities and Calendar Day tracking.</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_units.py</code></td>
+                        <td>Ensures accurate parsing and mathematical conversion of industry units (e.g., m3 to stb, scf
+                            to mcf).</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_date_formats.py</code></td>
+                        <td>Validates robust handling of varied date formats and time frequencies.</td>
+                    </tr>
+                    <tr>
+                        <td><code>test_sheet_loading.py</code><br><code>test_file_loading_errors.py</code></td>
+                        <td>Verifies graceful failure, error parsing, and successful ingestion of raw Excel/CSV
+                            configuration files and profile data.</td>
                     </tr>
                     <tr>
                         <td><code>test_skip_logic.py</code></td>
-                        <td>Validates expected omission logic behavior within loops or schedules.</td>
-                    </tr>
-                    <tr>
-                        <td><code>test_file_loading_errors.py</code></td>
-                        <td>Validates proper error handling and edge cases in file I/O operations.</td>
-                    </tr>
-                    <tr>
-                        <td><code>verify_config.py</code></td>
-                        <td>Checks <code>sim_config.xlsx</code> for structural integrity before simulation.</td>
+                        <td>Validates expected omission logic behavior within profile loading and schedule assignment.
+                        </td>
                     </tr>
                 </tbody>
             </table>
+
+            <h3>Utility Scripts</h3>
+            <p>In addition to automated tests, several scripts exist to aide verification and debugging:</p>
+            <ul>
+                <li><code>verify_config.py</code>: Checks <code>sim_config.xlsx</code> for structural integrity before
+                    simulation.</li>
+                <li><code>verify_external_load.py</code> &amp; <code>verify_reorder.py</code>: Standalone utilities for
+                    checking profiling and data normalization steps outside the UI.</li>
+                <li><code>repro_avail_bug.py</code>: Targeted script used for reproducing and validating historical
+                    fixes for availability bugs.</li>
+            </ul>
         </section>
 
         <footer>
