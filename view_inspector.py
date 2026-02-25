@@ -137,7 +137,7 @@ def render():
     st.header("📊 Profile Inspector")
     
     # --- TOP CONTROL BAR (One Row) ---
-    with st.expander("⚙️ Settings & Imports", expanded=False):
+    with st.expander("⚙️ Global Settings & Data Import", expanded=False):
         c_set1, c_set2, c_set3 = st.columns(3)
         display_unit_liq = c_set1.selectbox("Display Unit (Liquid)", list(LIQUID_FACTORS.keys()), key="insp_disp_unit_l")
         display_unit_gas = c_set2.selectbox("Display Unit (Gas)", list(GAS_FACTORS.keys()), key="insp_disp_unit_g")
@@ -201,7 +201,7 @@ def render():
         st.info("👈 Open Settings to upload and import data.")
         return
 
-    tab_viz, tab_edit = st.tabs(["📈 Dashboard", "🛠️ Edit & Export"])
+    tab_viz, tab_edit = st.tabs(["📊 Analysis Dashboard", "🛠️ Edit & Export"])
 
     # --- TAB 1: VISUALIZATION ---
     with tab_viz:
@@ -277,7 +277,7 @@ def render():
             col_L, col_R = st.columns([1, 2])
             
             with col_L:
-                st.subheader("Profile Settings")
+                st.subheader("🛠️ Profile Configuration")
                 sel_prof = st.selectbox("Select Profile", list(st.session_state['inspector_loaded_data'].keys()), key="insp_sel_prof")
                 
                 if sel_prof:
@@ -339,7 +339,7 @@ def render():
                     st.divider()
                     
                     # -- EXPORT SECTION --
-                    st.markdown("#### 📥 Download")
+                    st.markdown("#### 📥 Export Data")
                     e_freq = st.selectbox("Frequency", ["Monthly", "Daily", "Yearly"], key="insp_export_freq")
                     e_unit = st.radio("Export Units", ["Imperial (stb/d)", "Metric (Sm3/d)"], key="insp_export_unit")
                     
@@ -362,10 +362,10 @@ def render():
 
             with col_R:
                 if sel_prof:
-                    st.subheader(f"Preview: {sel_prof}")
+                    st.subheader(f"👁️ Preview: {sel_prof}")
                     
                     # --- RAW DATA PLOTTER (New Request) ---
-                    st.caption("Raw Data Plot")
+                    st.markdown("##### 📈 Raw Data Visualization")
                     try:
                         # Extract raw columns based on mapping
                         raw_plot_cols = []
@@ -426,38 +426,45 @@ def render():
                         norm_preview['Water_Cal'] = norm_preview['Unified_Water'] * avail_arr
                         
                         # 3. Visualization
-                        st.subheader("Standardized Profile Inspection")
+                        st.markdown("##### 📉 Standardized Production Impact")
                         
                         fig = make_subplots(specs=[[{"secondary_y": True}]])
                         
-                        # Stream Day (Dashed)
-                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Oil'], 
-                                                 name='Oil (Stream Day)', line=dict(dash='dot', color='blue')), secondary_y=False)
+                        # Availability (Secondary Axis) - Plotted first or last? Layering.
+                        # Let's keep it clean.
                         
-                        # Calendar Day (Solid)
-                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Oil_Cal'], 
-                                                 name='Oil (Calendar)', line=dict(color='blue')), secondary_y=False)
-                                                 
-                        # Gas if present
-                        if norm_preview['Unified_Gas'].sum() > 0:
-                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Gas'], 
-                                                      name='Gas (Stream Day)', line=dict(dash='dot', color='red')), secondary_y=False)
-                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Gas_Cal'], 
-                                                      name='Gas (Calendar)', line=dict(color='red')), secondary_y=False)
+                        # 1. Oil Stream Day (Potential)
+                        fig.add_trace(go.Scatter(
+                            x=norm_preview['Unified_Date'],
+                            y=norm_preview['Unified_Oil'],
+                            name='Potential (Stream Day)',
+                            line=dict(dash='dash', color='gray', width=1)
+                        ), secondary_y=False)
                         
-                        # Water if present
-                        if norm_preview['Unified_Water'].sum() > 0:
-                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Unified_Water'], 
-                                                      name='Water (Stream Day)', line=dict(dash='dot', color='cyan')), secondary_y=False)
-                             fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Water_Cal'], 
-                                                      name='Water (Calendar)', line=dict(color='cyan')), secondary_y=False)
+                        # 2. Oil Calendar Day (Actual) + Fill
+                        fig.add_trace(go.Scatter(
+                            x=norm_preview['Unified_Date'],
+                            y=norm_preview['Oil_Cal'],
+                            name='Actual (Calendar Day)',
+                            line=dict(color='#1f77b4', width=2),
+                            fill='tonexty', # Fills to the trace before it (Stream Day)
+                            fillcolor='rgba(255, 99, 71, 0.2)' # Light Red indicating loss
+                        ), secondary_y=False)
 
                         # Availability (Secondary Axis)
-                        fig.add_trace(go.Scatter(x=norm_preview['Unified_Date'], y=norm_preview['Availability'] * 100, 
-                                                 name='Availability (%)', line=dict(color='green', width=1), opacity=0.5), secondary_y=True)
+                        fig.add_trace(go.Scatter(
+                            x=norm_preview['Unified_Date'],
+                            y=norm_preview['Availability'] * 100,
+                            name='Availability (%)',
+                            line=dict(color='green', width=2),
+                            opacity=0.8
+                        ), secondary_y=True)
                         
-                        fig.update_yaxes(title_text="Rate", secondary_y=False)
-                        fig.update_yaxes(title_text="Availability (%)", secondary_y=True, range=[0, 105])
+                        fig.update_layout(
+                            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                        )
+                        fig.update_yaxes(title_text="Oil Rate (stb/d)", secondary_y=False)
+                        fig.update_yaxes(title_text="Availability (%)", secondary_y=True, range=[0, 110], showgrid=False)
                         
                         st.plotly_chart(fig, use_container_width=True)
                         
@@ -466,7 +473,7 @@ def render():
 
                         # --- DATA QUALITY SECTION ---
                         st.divider()
-                        st.subheader("🏥 Data Health Check")
+                        st.markdown("##### 🏥 Data Health Check")
 
                         report = logic_qa.check_profile_quality(norm_preview)
 
