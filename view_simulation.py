@@ -225,12 +225,12 @@ def render(res_df, def_df, snap, network_config, well_data=None):
                 if 'Availability_Raw' in wd.columns:
                     try:
                         raw = wd['Availability_Raw'].iloc[0]
-                        steps = len(wd)
+                        num_steps = len(wd)
                         start_date = wd['Unified_Date'].min() if 'Unified_Date' in wd.columns else None
                         dates = wd['Unified_Date'] if 'Unified_Date' in wd.columns else None
                         # Use logic_io.units.parse_availability if accessible, or we need to import it
                         # view_simulation imports logic_io, which imports logic_units as units
-                        avail_arr = logic_io.units.parse_availability(raw, steps, start_date, dates=dates)
+                        avail_arr = logic_io.units.parse_availability(raw, num_steps, start_date, dates=dates)
                     except: pass
                 
                 if 'Oil_Rate' in wd.columns:
