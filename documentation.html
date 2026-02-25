@@ -598,44 +598,64 @@ pytest</code></pre>
             <h2>5. Module Documentation</h2>
 
             <div class="module-card" id="app-py">
-                <h3>🎮 app.py (The Orchestrator)</h3>
-                <p>This file initializes the application and coordinates the high-level workflow via Tabs.</p>
+                <h3>🎮 app.py (The Orchestrator & Controller)</h3>
+                <p>This file acts as the main entry point and global controller for the Streamlit application. It
+                    coordinates the high-level user workflow across multiple tabs and manages the application's global
+                    state.</p>
                 <ul>
-                    <li><strong>State Management:</strong> Maintains session state for the network, well schedule, and
-                        normalized profile data.</li>
-                    <li><strong>Modular UI:</strong> Delegates rendering to <code>view_topology</code>,
-                        <code>view_simulation</code>, <code>view_scenarios</code>, and <code>view_inspector</code>.
-                    </li>
-                    <li><strong>Data Loading:</strong> Orchestrates the initial configuration upload and subsequent
-                        profile
-                        data processing.</li>
+                    <li><strong>Global State Management:</strong> Initializes and maintains the
+                        <code>st.session_state</code>, which stores critical project data including the network topology
+                        configuration, the active well schedule, global economic parameters (Oil Price, Discount Rate,
+                        Capex, OPEX, etc.), and normalized profile data from the Data Inspector.</li>
+                    <li><strong>Data Integration &amp; Caching:</strong> Orchestrates the loading of the initial
+                        <code>sim_config.xlsx</code> and provides mechanisms for data refresh. It utilizes Streamlit's
+                        <code>@st.cache_data</code> heavily to optimize the extraction and mapping of raw inspector data
+                        into simulation-ready profiles.</li>
+                    <li><strong>Dynamic UI &amp; Routing:</strong> Constructs the sidebar for global settings and
+                        manages the primary multi-tab interface (Topology, Simulation, Scenarios, Inspector). It
+                        delegates the actual UI rendering and domain-specific logic to the respective
+                        <code>view_*</code> modules, keeping the core controller clean.</li>
+                    <li><strong>Pre-simulation Checks:</strong> Performs essential data integrity checks before
+                        dispatching to the simulation engine. This includes identifying "orphaned" wells (wells present
+                        in the schedule but missing from the topological network) and automatically appending them to
+                        the root node (e.g., FPSO) to prevent data loss or crashes during simulation runs.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="logic-sim">
                 <h3>⚙️ logic_sim.py (The Allocation Engine)</h3>
-                <p>The heart of the simulation, utilizing mathematical optimization to allocate production.</p>
+                <p>The heart of the simulation, utilizing mathematical optimization to allocate production across a
+                    hierarchical network subject to physical constraints.</p>
                 <div class="callout">
-                    <strong>Key Features:</strong>
+                    <strong>Key Features &amp; Workflow:</strong>
                     <ul>
-                        <li><strong>LP Solver:</strong> Uses <code>scipy.optimize.linprog</code> (HiGHS method) to solve
-                            production allocation at every time step. If the solver fails, it falls back to a safe
-                            shut-in
-                            (all chokes = 0) to avoid constraint violation.</li>
-                        <li><strong>Gas Constraints:</strong> Fully supports gas capacity limits (<code>lim_gas</code>)
-                            throughout the network hierarchy. Internally, gas is managed and displayed strictly in
-                            <code>mcf/d</code>.
-                        </li>
-                        <li><strong>Stream Day vs Calendar:</strong> The engine solves constraints using post-choke
-                            <em>Stream Day</em> potentials. Availability factors are then applied to calculate
-                            <em>Calendar</em> rates for cumulative tracking and economics, ensuring constraints are
-                            physically respected before time dilation.
-                        </li>
-                        <li><strong>Inertia Handling:</strong> Includes a penalty in the objective function to minimize
-                            rapid changes in well chokes, reflecting real-world operational stability.</li>
-                        <li><strong>Weighted Objective:</strong> Prioritizes Oil maximization while allowing small
-                            weights
-                            for Gas (1e-4) and Water (1e-5) to ensure full resource utilization.</li>
+                        <li><strong>Network Graph Traversal:</strong> Dynamically maps the parent/child node
+                            relationships defined in the topology. It constructs subtrees to correctly apply
+                            hierarchical limits (e.g., a constraint at a manifold applies to all downstream wells
+                            connected to it).</li>
+                        <li><strong>Dynamic Curve Evaluation:</strong> At each timestep, the engine determines each
+                            active well's unconstrained potential. Crucially, this potential is evaluated against the
+                            well's <em>actual realized cumulative production</em>. This design organically models
+                            time-stretching; when a well is choked or constrained, its cumulative builds slower,
+                            preserving its remaining potential for future timesteps.</li>
+                        <li><strong>Availability Logic (Stream vs. Calendar):</strong> Differentiates between physical
+                            capacity and operational uptime. The engine solves the constraint matrix rigorously against
+                            <em>Stream Day</em> potentials. Operational availability factors (parsed as static values or
+                            time-series arrays) are then applied downstream to calculate <em>Calendar Day</em> rates,
+                            ensuring uptime assumptions do not artificially mask physical bottlenecks.</li>
+                        <li><strong>LP Solver (HiGHS):</strong> Uses <code>scipy.optimize.linprog</code> to solve the
+                            production allocation system at every time step. The algorithm constructs the inequality
+                            matrix (<code>A_ub</code>) dynamically based on active oil, gas, water, and total liquid
+                            constraints across all network layers. If the solver fails to find a feasible solution, it
+                            initiates a safe fallback (all chokes = 0) to avoid unbounded constraint violation.</li>
+                        <li><strong>Gas Constraints:</strong> Fully natively supports gas capacity limits
+                            (<code>lim_gas</code>) throughout the network. Gas volumes are strictly managed and expected
+                            in <code>mcf/d</code>.</li>
+                        <li><strong>Inertia Handling &amp; Weighted Objective:</strong> The objective function heavily
+                            prioritizes Oil maximization (weight 1.0) while allocating small positive weights to Gas
+                            (1e-4) and Water (1e-5) to efficiently utilize spare capacity. Furthermore, it introduces an
+                            L1 regularization penalty on the change in well chokes between timesteps to minimize rapid
+                            oscillations, promoting stable, realistic operational profiles.</li>
                     </ul>
                 </div>
             </div>
