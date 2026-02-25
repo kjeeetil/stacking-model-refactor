@@ -584,10 +584,15 @@ pytest</code></pre>
             <p>The project has shifted from static file paths to a dynamic <strong>Data Inspector</strong> system:</p>
             <ul>
                 <li><strong>Upload:</strong> Raw data is uploaded directly to the session.</li>
-                <li><strong>Date:</strong> 2026-01-01 ...</li>
-                <li><strong>Oil:</strong> Oil Rate (stb/d)</li>
-                <li><strong>Gas:</strong> Gas Rate (mcf/d)</li>
                 <li><strong>Normalize:</strong> Users map heterogeneous columns and units to a unified standard.</li>
+                <li><strong>Quality Assurance:</strong> The system automatically scans for common data issues:
+                    <ul>
+                        <li>Negative production rates.</li>
+                        <li>Duplicate or unsorted dates.</li>
+                        <li>Missing values (NaN).</li>
+                    </ul>
+                </li>
+                <li><strong>Sanitization:</strong> Users can optionally apply automated fixes (Sorting, Averaging Duplicates, Clipping Negatives) directly in the UI.</li>
                 <li><strong>Map:</strong> Wells in the schedule are linked to these normalized profiles by name,
                     allowing
                     for rapid swapping and reconfiguration without modifying the underlying files.</li>
@@ -703,6 +708,17 @@ pytest</code></pre>
                         <code>get_export_buffer</code>) to package simulation results and standardized profile data into
                         ready-to-use user downloads.
                     </li>
+                    <li><strong>QA Integration:</strong> Automatically runs quality checks during simulation loading and reports warnings if unsanitized issues persist.</li>
+                </ul>
+            </div>
+
+            <div class="module-card" id="logic-qa">
+                <h3>🏥 logic_qa.py (Quality Assurance)</h3>
+                <p>Provides robust data validation and sanitization routines for production profiles.</p>
+                <ul>
+                    <li><strong>Health Checks:</strong> Analyzes normalized dataframes for structural and content issues (negatives, duplicates, gaps).</li>
+                    <li><strong>Sanitization Logic:</strong> Implements standard fixes: sorting by date, averaging duplicate entries, filling missing values, and clipping negative rates to zero.</li>
+                    <li><strong>Reporting:</strong> Generates human-readable issues and remediation plans for the UI.</li>
                 </ul>
             </div>
 
@@ -748,7 +764,7 @@ pytest</code></pre>
                         Base Units (stb/d and mcf/d).</li>
                     <li><strong>Data Validation &amp; Quality Control:</strong> Renders both the raw uploaded data and
                         the fully standardized, resampled outputs (overlaying Calendar Day vs. Stream Day impact driven
-                        by the parsed Availability array) in side-by-side comparative charts.</li>
+                        by the parsed Availability array) in side-by-side comparative charts. <strong>New:</strong> Integrated Health Check allows one-click sanitization of problematic profiles.</li>
                 </ul>
             </div>
 
@@ -847,6 +863,10 @@ pytest</code></pre>
                         <td><code>test_skip_logic.py</code></td>
                         <td>Validates expected omission logic behavior within profile loading and schedule assignment.
                         </td>
+                    </tr>
+                    <tr>
+                        <td><code>test_qa.py</code></td>
+                        <td>Verifies the accuracy of data health checks and the correctness of sanitization algorithms (sorting, deduping, clipping).</td>
                     </tr>
                 </tbody>
             </table>
