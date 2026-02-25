@@ -19,6 +19,11 @@ def get_simulation_data(schedule_df, inspector_data, inspector_map, _force_refre
     # Wrapper to cache the conversion
     return logic_io.get_data_from_inspector(schedule_df, inspector_data, inspector_map)
 
+# Cache the heavy file loader
+@st.cache_data(show_spinner=False)
+def load_config_data(file_obj):
+    return logic_io.load_config_file(file_obj)
+
 # --- APP SETUP ---
 st.set_page_config(layout="wide", page_title="Development Planner")
 
@@ -41,7 +46,8 @@ if not st.session_state['is_initialized']:
     
     uploaded_file = c1.file_uploader("Upload sim_config.xlsx", type=['xlsx'])
     if uploaded_file:
-        data, err = logic_io.load_config_file(uploaded_file)
+        # Use Cached Loader
+        data, err = load_config_data(uploaded_file)
         if data:
             st.session_state.update(data)
             st.session_state['is_initialized'] = True
@@ -102,7 +108,8 @@ with st.sidebar:
         st.download_button("Save Config", logic_io.generate_config_file(st.session_state), "sim_config.xlsx")
         re_up = st.file_uploader("Load Config", type=['xlsx'], key="rup")
         if re_up and st.button("Apply"):
-            d, err = logic_io.load_config_file(re_up)
+            # Use Cached Loader
+            d, err = load_config_data(re_up)
             if d: 
                 st.session_state.update(d)
                 if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:

@@ -111,9 +111,17 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
 
 def load_config_file(uploaded_file):
     try:
+        # Check if calamine is available for faster reading
+        excel_engine = 'openpyxl'
+        try:
+            import python_calamine
+            excel_engine = 'calamine'
+        except ImportError:
+            pass
+
         if hasattr(uploaded_file, 'seek'): uploaded_file.seek(0)
-        try: xl = pd.ExcelFile(uploaded_file, engine='openpyxl')
-        except ImportError: return None, "Missing dependency: openpyxl."
+        try: xl = pd.ExcelFile(uploaded_file, engine=excel_engine)
+        except ImportError: return None, f"Missing dependency for {excel_engine}."
         except Exception as e: return None, f"File format error: {str(e)}"
 
         data: Dict[str, Any] = {}
@@ -301,7 +309,12 @@ def load_config_file(uploaded_file):
                     fpath, sheet_name = key
                     try:
                         if os.path.exists(fpath):
-                            df = pd.read_excel(fpath, sheet_name=sheet_name)
+                            # Try calamine first, fallback to openpyxl
+                            try:
+                                df = pd.read_excel(fpath, sheet_name=sheet_name, engine=excel_engine)
+                            except:
+                                df = pd.read_excel(fpath, sheet_name=sheet_name) # Fallback to default
+
                             # Normalize columns immediately to avoid issues later
                             df.columns = df.columns.astype(str).str.strip()
                             return key, df, None
