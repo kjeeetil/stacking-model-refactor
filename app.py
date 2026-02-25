@@ -87,12 +87,9 @@ conn = set();
 for n in st.session_state['network']: conn.update(n['wells'])
 orphans = [str(w).strip() for w in active_schedule.index if str(w).strip() not in conn]
 if orphans:
-    root = next((n for n in st.session_state['network'] if n['id'] == 'FPSO'), st.session_state['network'][0])
-    if root:
-        root['wells'].extend(orphans)
-        st.session_state['data_refresh_id'] += 1
-        st.cache_data.clear()
-        st.rerun()
+    st.warning(f"⚠️ The following wells are present in the schedule but not in the network, and have been excluded from the simulation: {', '.join(orphans)}")
+    active_schedule = active_schedule[~active_schedule.index.astype(str).str.strip().isin(orphans)]
+    well_data = {k: v for k, v in well_data.items() if str(k).strip() not in orphans}
 
 with st.sidebar:
     st.title("Settings")

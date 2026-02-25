@@ -606,15 +606,18 @@ pytest</code></pre>
                     <li><strong>Global State Management:</strong> Initializes and maintains the
                         <code>st.session_state</code>, which stores critical project data including the network topology
                         configuration, the active well schedule, global economic parameters (Oil Price, Discount Rate,
-                        Capex, OPEX, etc.), and normalized profile data from the Data Inspector.</li>
+                        Capex, OPEX, etc.), and normalized profile data from the Data Inspector.
+                    </li>
                     <li><strong>Data Integration &amp; Caching:</strong> Orchestrates the loading of the initial
                         <code>sim_config.xlsx</code> and provides mechanisms for data refresh. It utilizes Streamlit's
                         <code>@st.cache_data</code> heavily to optimize the extraction and mapping of raw inspector data
-                        into simulation-ready profiles.</li>
+                        into simulation-ready profiles.
+                    </li>
                     <li><strong>Dynamic UI &amp; Routing:</strong> Constructs the sidebar for global settings and
                         manages the primary multi-tab interface (Topology, Simulation, Scenarios, Inspector). It
                         delegates the actual UI rendering and domain-specific logic to the respective
-                        <code>view_*</code> modules, keeping the core controller clean.</li>
+                        <code>view_*</code> modules, keeping the core controller clean.
+                    </li>
                     <li><strong>Pre-simulation Checks:</strong> Performs essential data integrity checks before
                         dispatching to the simulation engine. This includes identifying "orphaned" wells (wells present
                         in the schedule but missing from the topological network) and automatically appending them to
@@ -642,7 +645,8 @@ pytest</code></pre>
                             capacity and operational uptime. The engine solves the constraint matrix rigorously against
                             <em>Stream Day</em> potentials. Operational availability factors (parsed as static values or
                             time-series arrays) are then applied downstream to calculate <em>Calendar Day</em> rates,
-                            ensuring uptime assumptions do not artificially mask physical bottlenecks.</li>
+                            ensuring uptime assumptions do not artificially mask physical bottlenecks.
+                        </li>
                         <li><strong>LP Solver (HiGHS):</strong> Uses <code>scipy.optimize.linprog</code> to solve the
                             production allocation system at every time step. The algorithm constructs the inequality
                             matrix (<code>A_ub</code>) dynamically based on active oil, gas, water, and total liquid
@@ -662,87 +666,118 @@ pytest</code></pre>
 
             <div class="module-card" id="logic-econ">
                 <h3>💰 logic_econ.py (The Financial Engine)</h3>
-                <p>Handles all money-related calculations.</p>
+                <p>Handles project and well-level cashflow calculations natively integrating simulation results.</p>
                 <ul>
-                    <li><code>calculate_cashflow(...)</code>: Aggregates project-level Revenue, Opex, and Capex.
-                        Calculates
-                        Project NPV using the global discount rate.</li>
-                    <li><code>calculate_irr_robust(cashflows)</code>: Hybrid Grid Search + Bisection algorithm for
-                        robust
-                        IRR discovery.</li>
+                    <li><strong>Cashflow Aggregation:</strong> Computes Net Cash Flow (NCF) and Discounted Cash Flow
+                        (DCF) dynamically by combining the simulation's Calendar Day production results with the
+                        globally configured economic parameters (Oil Price, Fixed/Variable OPEX, and Discount Rate) and
+                        facility CAPEX schedules.</li>
+                    <li><strong>Robust IRR Calculation:</strong> Includes a custom implementation
+                        (<code>calculate_irr_robust</code>) using a hybrid Grid Search and Bisection algorithm to
+                        reliably discover the Internal Rate of Return, avoiding common solver failures in complex cash
+                        flow profiles.</li>
+                    <li><strong>Well-Level Economics:</strong> Evaluates the standalone profitability of individual
+                        wells (NPV, ROI, IRR) and tracks key operational metrics like Recovery Factor (Actual vs.
+                        Potential) and Choke % profiles.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="logic-io">
                 <h3>💾 logic_io.py (Data Handler)</h3>
-                <p>Bridges the UI state, external data sources, and the simulation engine.</p>
+                <p>Functions as the data ingestion and transformation bridge between raw configuration files, the
+                    dynamic Data Inspector UI, and the internal simulation objects.</p>
                 <ul>
-                    <li><code>get_data_from_inspector(...)</code>: Extracts and normalizes data from the <strong>Data
-                            Inspector</strong> session state into the format required by the simulation engine.</li>
-                    <li><code>load_config_file(...)</code>: Parses the Excel configuration, including new fields for Gas
-                        Limits and profile name mappings.</li>
-                    <li><strong>view_inspector.py:</strong> A dedicated tool for uploading raw Excel/CSV data, mapping
-                        columns (Date, Oil, Water, Gas), and performing unit conversions to Base Units (stb/d, mcf/d).
+                    <li><strong>Dynamic Profile Assembly:</strong> Uses <code>get_data_from_inspector()</code> to stitch
+                        together the user's active well schedule with normalized profiles held in local cache. It
+                        automatically resamples arbitrary frequency data to the required Monthly simulation timestep.
                     </li>
-                    <li><strong>Persistence:</strong> Automatically captures Data Inspector mappings and profile
-                        associations when saving the project configuration.</li>
+                    <li><strong>Configuration Parsing:</strong> The <code>load_config_file()</code> routine reads the
+                        master Excel workbook (<code>sim_config.xlsx</code>), extracting node properties (including
+                        dynamic limits like <code>lim_gas</code>), global economics, facility CAPEX, and profile mapping
+                        instructions.</li>
+                    <li><strong>Parallel Loading:</strong> Implements a robust multi-threaded loader capable of reaching
+                        out to multiple external Source Data files specified in the configuration, handling caching and
+                        gracefully reporting file-not-found errors to the UI.</li>
+                    <li><strong>Data Export:</strong> Contains formatters (<code>convert_df_to_excel</code>,
+                        <code>get_export_buffer</code>) to package simulation results and standardized profile data into
+                        ready-to-use user downloads.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="view-topology">
                 <h3>🖼️ view_topology.py (Network Builder)</h3>
-                <p>Visualizes the production network and allows for real-time hierarchy modifications.</p>
+                <p>Provides an interactive visual interface to define and inspect the physical production hierarchy.</p>
                 <ul>
-                    <li><strong>Interactive Map:</strong> Uses the Sankey diagram from <code>logic_viz</code> to show
-                        flow
-                        distribution.</li>
-                    <li><strong>Node Editing:</strong> UI for updating production limits (Oil, Gas, Water) and sink
-                        capacities directly.</li>
+                    <li><strong>Constraint Visualization:</strong> Embeds the Sankey diagram from <code>logic_viz</code>
+                        to actively map theoretical flow potentials through the network hierarchy.</li>
+                    <li><strong>Live Editing:</strong> Offers form-based controls to insert new routing nodes,
+                        manipulate capacity limits (Oil, Water, Liquid, Gas) seamlessly, and instantly visualize the
+                        impact on the system.</li>
+                    <li><strong>Connection Management:</strong> Allows users to re-parent individual wells to different
+                        manifold or platform nodes dynamically without touching Excel.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="view-simulation">
                 <h3>🖼️ view_simulation.py (Results Dashboard)</h3>
-                <p>Renders the core simulation outputs after the LP engine completes its run.</p>
+                <p>The primary analysis hub displaying the outcomes of the LP optimization across multiple
+                    granularities.</p>
                 <ul>
-                    <li><strong>Stacked Area Plots:</strong> Visualizes production for Oil, Water, Gas, and Liquid
-                        against
-                        facility limits.</li>
-                    <li><strong>Sparklines:</strong> Micro-charts for quick well-by-well performance review.</li>
+                    <li><strong>Field-Level Capacity Plots:</strong> Renders dynamically scaled, stacked area charts
+                        illustrating Stream Day potentials against the hard limits for Oil, Liquid, Water, and Gas.</li>
+                    <li><strong>Constraint &amp; Deferment Tracking:</strong> Automatically extracts and charts the
+                        "Bottleneck Log", pinpointing exactly which node limits caused production deferment (shut-ins)
+                        at any given timestep.</li>
+                    <li><strong>Per-Well Drilldown:</strong> Generates a tabular breakdown of individual well
+                        performance using embedded Plotly sparklines. This view quickly highlights operational "Open %"
+                        (Choke) alongside ultimate cumulative recoveries versus their unconstrained potential.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="view-inspector">
-                <h3>🖼️ view_inspector.py (Data Normalizer)</h3>
-                <p>A dedicated tool for uploading raw Excel/CSV data and standardizing it.</p>
+                <h3>🔬 view_inspector.py (Data Normalizer)</h3>
+                <p>A sophisticated ETL (Extract, Transform, Load) micro-app for ingesting heterogeneous raw data.</p>
                 <ul>
-                    <li><strong>Column Mapping:</strong> Users map heterogeneous headers (e.g., "Prod_Oil" vs "o_rate")
-                        to
-                        internal standards.</li>
-                    <li><strong>Unit Conversion:</strong> Handles volumetric conversions (e.g., m3 to stb) on the fly.
-                    </li>
+                    <li><strong>Visual Column Mapping:</strong> Allows users to interactively map raw spreadsheet
+                        columns (Date, Oil, Water, Gas) to the application's internal standards without altering the
+                        source files.</li>
+                    <li><strong>Unit System Agnostic:</strong> Native support for transforming input combinations of
+                        various industry standard units (e.g., m3/d, sm3/d, bbl/d, scf/d) into the internal simulation
+                        Base Units (stb/d and mcf/d).</li>
+                    <li><strong>Data Validation &amp; Quality Control:</strong> Renders both the raw uploaded data and
+                        the fully standardized, resampled outputs (overlaying Calendar Day vs. Stream Day impact driven
+                        by the parsed Availability array) in side-by-side comparative charts.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="view-scenarios">
-                <h3>🖼️ view_scenarios.py (Case Manager)</h3>
-                <p>Manages multiple simulation cases and enables comparative studies.</p>
+                <h3>🛠️ view_scenarios.py (Case Manager)</h3>
+                <p>A Sensitivity Study workbench designed to iterate and compare alternative development strategies.</p>
                 <ul>
-                    <li><strong>Case Persistence:</strong> Save and load entire project states (Topology + Profiles).
-                    </li>
-                    <li><strong>Sensitivity Analysis:</strong> Tools for batching simulations with varied parameters.
-                    </li>
+                    <li><strong>Rule-Based Scenario Builder:</strong> Allows users to draft targeted "Overrides" to the
+                        core project—such as flexing global Oil Prices, scaling specific facility capacities, or
+                        accelerating/delaying well start dates.</li>
+                    <li><strong>Batch Execution Engine:</strong> Compiles the crafted scenario definitions and executes
+                        asynchronous background simulation and economic runs. Displays a real-time progress bar.</li>
+                    <li><strong>Comparative Analysis:</strong> Presents a dynamic dashboard to switch between completed
+                        scenario runs, analyzing differences in Field Production Profiles, NPV, and ultimate Recovery
+                        Factors.</li>
                 </ul>
             </div>
 
             <div class="module-card" id="logic-viz">
                 <h3>📊 logic_viz.py (Visualization Engine)</h3>
-                <p>Provides the charting logic that powers the View modules.</p>
+                <p>A centralized repository of complex charting logic and visual components.</p>
                 <ul>
-                    <li><code>plot_network_sankey(...)</code>: Generates the complex Sankey diagram used in the topology
-                        view, including constraint loss logic.</li>
-                    <li><strong>Theming:</strong> Centralized Plotly styling and color palettes for consistent UI
-                        look-and-feel.</li>
+                    <li><strong>Intelligent Sankey Generation:</strong> The <code>plot_network_sankey(...)</code>
+                        function constructs a NetworkX DiGraph on the fly. It calculates a "Forward Pass" of well
+                        potentials to derive Water Cut tracking and capacity utilization at every node.</li>
+                    <li><strong>Constraint Loss Visualization:</strong> Unique logic that detects when downstream limits
+                        are exceeded and visually creates an artificial "Constraint Loss" node (in bright red) to
+                        explicitly highlight bottlenecks and deferred volumetric rates directly on the topology map.
+                    </li>
+                    <li><strong>Dynamic Theming:</strong> Manages consistent Plotly color palettes and typography to
+                        standardize the aesthetic across the parent Streamlit application.</li>
                 </ul>
             </div>
         </section>
