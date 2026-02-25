@@ -19,11 +19,15 @@ from logic_units import parse_availability # type: ignore
 def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
     """
     Constructs well_data dictionary from Inspector Data based on Schedule Profiles.
+    Optimized: Processes each unique profile only once.
     """
     well_data: Dict[str, Any] = {}
     report: Dict[str, Any] = {}
     valid_profiles = set(inspector_data.keys())
     
+    # NEW: Cache for processed profiles
+    processed_cache: Dict[str, Any] = {}
+
     for idx_val, row in schedule_df.iterrows():
         w_name = "Unknown" 
         try:
@@ -33,6 +37,27 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
             profile_name = str(row['Profile'])
             
             if profile_name in valid_profiles:
+                # NEW: Check cache first
+                if profile_name in processed_cache:
+                    # Use cached result (copy needed? No, dataframe is read-only effectively here)
+                    # Actually, we rename columns later, but that's done on a copy if we're careful.
+                    # Wait, the code below modifies the dataframe (rename, calculation).
+                    # So we should cache the NORMALIZED/RESAMPLED dataframe, then copy it for the well specific modifications?
+                    # Let's see. The modifications are:
+                    # 1. Rename Unified_ to _Rate
+                    # 2. Calc Liquid_Rate
+                    # These are generic to the profile, NOT the well (unless we add well-specific factors later).
+                    # Currently, they are generic. So we can cache the FINAL dataframe too.
+
+                    # However, if we modify it in place, all references will point to the same object.
+                    # If downstream code modifies it (e.g. adds a 'Well' column or scales it), that would be bad.
+                    # Best practice: Cache the result, but return a copy.
+                    norm_df = processed_cache[profile_name].copy()
+
+                    well_data[w_name] = norm_df
+                    report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(norm_df)}
+                    continue
+
                 raw_df = inspector_data[profile_name]
                 cfg = inspector_map.get(profile_name, {})
                 
@@ -70,6 +95,9 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                     })
                     norm_df['Liquid_Rate'] = norm_df['Oil_Rate'] + norm_df['Water_Rate']
                     
+                    # NEW: Store in cache
+                    processed_cache[profile_name] = norm_df.copy() # Store a copy just in case
+
                     well_data[w_name] = norm_df
                     report[w_name] = {'status': 'OK', 'source': profile_name, 'points': len(norm_df)}
                 else:
