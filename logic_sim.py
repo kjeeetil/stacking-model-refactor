@@ -93,8 +93,8 @@ def run_simulation_network(well_data: Dict[str, Any], schedule_df: Any, network_
             
             if 'Availability_Raw' in df.columns:
                 raw = df['Availability_Raw'].iloc[0]
-                sd = df['Unified_Date'].min() if 'Unified_Date' in df.columns else None
-                dates = df['Unified_Date'] if 'Unified_Date' in df.columns else None
+                sd = df['Unified_Date'].iloc[first_idx:].min() if 'Unified_Date' in df.columns else None
+                dates = df['Unified_Date'].iloc[first_idx:] if 'Unified_Date' in df.columns else None
                 try:
                     # Parse for input duration. Do NOT pass dates=dates to ensure array matches input_steps.
                     avail_input = parse_availability(raw, input_steps, sd)

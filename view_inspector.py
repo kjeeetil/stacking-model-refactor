@@ -96,8 +96,10 @@ def get_export_buffer(df, freq, unit_system):
     
     # Resample only numeric columns
     numeric_cols = export_df.select_dtypes(include=[np.number]).columns
-    # First resample to daily '1D' to average out sub-daily entries evenly, then to target freq
-    export_df = export_df[numeric_cols].resample('1D').mean().resample(r_key).mean().fillna(0)
+    # First resample to daily '1D' to average out sub-daily entries evenly.
+    # Using ffill() because missing days mean the last rate is still valid.
+    # Then resample to target freq
+    export_df = export_df[numeric_cols].resample('1D').mean().ffill().fillna(0.0).resample(r_key).mean().fillna(0)
     
     # Unit Conversion for Export
     # Internal is BASE: Oil=stb/d, Gas=mcf/d
