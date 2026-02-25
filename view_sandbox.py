@@ -19,18 +19,28 @@ GAS_FACTORS = units.GAS_FACTORS
 # ==============================================================================
 # HELPER FUNCTIONS
 # ==============================================================================
-def load_excel_files(uploaded_files):
+@st.cache_data
+def load_excel_files_cached(uploaded_files):
     staging = {}
+    errors = []
     for f in uploaded_files:
         try:
-            xl = pd.ExcelFile(f)
+            # Attempt optimized load
+            try:
+                if hasattr(f, 'seek'): f.seek(0)
+                xl = pd.ExcelFile(f, engine='calamine')
+            except Exception:
+                # Fallback
+                if hasattr(f, 'seek'): f.seek(0)
+                xl = pd.ExcelFile(f)
+
             for sheet in xl.sheet_names:
                 df = xl.parse(sheet)
                 df.columns = df.columns.astype(str).str.strip()
                 staging[f"{f.name} | {sheet}"] = df
         except Exception as e:
-            st.error(f"Error loading {f.name}: {e}")
-    return staging
+            errors.append(f"Error loading {f.name}: {e}")
+    return staging, errors
 
 def normalize_profile(df, map_cfg):
     """Refers to centralized logic in logic_units."""
@@ -118,7 +128,9 @@ def render():
         files = st.file_uploader("Upload Excel", type=['xlsx'], accept_multiple_files=True, key="sand_uploader")
 
         if files:
-            staging = load_excel_files(files)
+            staging, load_errors = load_excel_files_cached(files)
+            for e in load_errors:
+                st.error(e)
 
             # --- BATCH / SINGLE CONFIGURATION ---
             st.divider()
@@ -140,32 +152,35 @@ def render():
                     df_prev = staging[sel_src]
                     cols = list(df_prev.columns)
 
-                    # --- CONFIGURATION (NO FORM) ---
-                    st.caption("Step 1: Map Columns (based on Template)")
+                    # --- CONFIGURATION (WITH FORM) ---
+                    with st.form("import_config_form"):
+                        st.caption("Step 1: Map Columns (based on Template)")
 
-                    c1, c2, c3, c4 = st.columns(4)
-                    d_col = c1.selectbox("Date Col", ["(Index)"] + cols, key="sand_d_col")
-                    o_col = c2.selectbox("Oil Col", cols, index=0, key="sand_o_col")
-                    w_col = c3.selectbox("Water Col", ["None"] + cols, key="sand_w_col")
-                    g_col = c4.selectbox("Gas Col", ["None"] + cols, key="sand_g_col")
+                        c1, c2, c3, c4 = st.columns(4)
+                        d_col = c1.selectbox("Date Col", ["(Index)"] + cols, key="sand_d_col")
+                        o_col = c2.selectbox("Oil Col", cols, index=0, key="sand_o_col")
+                        w_col = c3.selectbox("Water Col", ["None"] + cols, key="sand_w_col")
+                        g_col = c4.selectbox("Gas Col", ["None"] + cols, key="sand_g_col")
 
-                    st.caption("Step 2: Units & Format")
-                    c_u1, c_u2, c_skip, c_loc = st.columns(4)
-                    l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()), key="sand_l_unit")
-                    g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()), key="sand_g_unit")
+                        st.caption("Step 2: Units & Format")
+                        c_u1, c_u2, c_skip, c_loc = st.columns(4)
+                        l_unit = c_u1.selectbox("Liquid Unit", list(LIQUID_FACTORS.keys()), key="sand_l_unit")
+                        g_unit = c_u2.selectbox("Gas Unit", list(GAS_FACTORS.keys()), key="sand_g_unit")
 
-                    # Interactive Skip Rows
-                    skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0, key="sand_skip_v")
-                    locale = c_loc.selectbox("Number Format", ["US", "EU"], help="US: 1,000.00 | EU: 1.000,00", key="sand_locale")
+                        # Interactive Skip Rows
+                        skip_v = c_skip.number_input("Skip Rows", min_value=0, value=0, key="sand_skip_v")
+                        locale = c_loc.selectbox("Number Format", ["US", "EU"], help="US: 1,000.00 | EU: 1.000,00", key="sand_locale")
 
-                    c_d1, c_d2 = st.columns(2)
-                    d_fmt_opts = ["", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
-                    d_fmt = c_d1.selectbox("Date Format (Optional)", d_fmt_opts, index=0, key="sand_d_fmt")
-                    if d_fmt == "":
-                        custom_fmt = c_d2.text_input("Custom Format (e.g. %d.%m.%Y)", key="sand_custom_fmt")
-                        if custom_fmt: d_fmt = custom_fmt
-                    else:
-                        c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit", key="sand_custom_fmt_dis")
+                        c_d1, c_d2 = st.columns(2)
+                        d_fmt_opts = ["", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
+                        d_fmt = c_d1.selectbox("Date Format (Optional)", d_fmt_opts, index=0, key="sand_d_fmt")
+                        if d_fmt == "":
+                            custom_fmt = c_d2.text_input("Custom Format (e.g. %d.%m.%Y)", key="sand_custom_fmt")
+                            if custom_fmt: d_fmt = custom_fmt
+                        else:
+                            c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit", key="sand_custom_fmt_dis")
+
+                        st.form_submit_button("Update Preview")
 
                     # --- PREVIEW ---
                     st.caption(f"Preview: {sel_src} (Top 10 Rows after Skip)")
