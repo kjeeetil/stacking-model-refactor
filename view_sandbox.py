@@ -316,16 +316,16 @@ def render():
                     with st.form("sand_edit_form"):
                         st.markdown("**1. Map Columns**")
                         curr_sheet = curr_map.get('Sheet', '')
-                        new_sheet = st.text_input("Sheet Name (Optional)", value=str(curr_sheet) if curr_sheet else "")
+                        new_sheet = st.text_input("Sheet Name (Optional)", value=str(curr_sheet) if curr_sheet else "", key=f"sand_edit_sheet_{sel_prof}")
 
-                        new_d = st.selectbox("Date", ["(Index)"] + cols, index=0 if curr_map['Date'] == "(Index)" else (cols.index(curr_map['Date']) + 1 if curr_map['Date'] in cols else 0))
-                        new_o = st.selectbox("Oil", cols, index=cols.index(curr_map['Oil']) if curr_map['Oil'] in cols else 0)
-                        new_w = st.selectbox("Water", ["None"] + cols, index=(cols.index(curr_map['Water']) + 1) if curr_map['Water'] in cols else 0)
-                        new_g = st.selectbox("Gas", ["None"] + cols, index=(cols.index(curr_map['Gas']) + 1) if curr_map['Gas'] in cols else 0)
+                        new_d = st.selectbox("Date", ["(Index)"] + cols, index=0 if curr_map['Date'] == "(Index)" else (cols.index(curr_map['Date']) + 1 if curr_map['Date'] in cols else 0), key=f"sand_edit_d_{sel_prof}")
+                        new_o = st.selectbox("Oil", cols, index=cols.index(curr_map['Oil']) if curr_map['Oil'] in cols else 0, key=f"sand_edit_o_{sel_prof}")
+                        new_w = st.selectbox("Water", ["None"] + cols, index=(cols.index(curr_map['Water']) + 1) if curr_map['Water'] in cols else 0, key=f"sand_edit_w_{sel_prof}")
+                        new_g = st.selectbox("Gas", ["None"] + cols, index=(cols.index(curr_map['Gas']) + 1) if curr_map['Gas'] in cols else 0, key=f"sand_edit_g_{sel_prof}")
 
                         st.markdown("**2. Input Units**")
-                        new_lu = st.selectbox("Liquid", list(LIQUID_FACTORS.keys()), index=list(LIQUID_FACTORS.keys()).index(curr_map.get('Liquid_Unit', 'stb/d')))
-                        new_gu = st.selectbox("Gas", list(GAS_FACTORS.keys()), index=list(GAS_FACTORS.keys()).index(curr_map.get('Gas_Unit', 'mcf/d')))
+                        new_lu = st.selectbox("Liquid", list(LIQUID_FACTORS.keys()), index=list(LIQUID_FACTORS.keys()).index(curr_map.get('Liquid_Unit', 'stb/d')), key=f"sand_edit_lu_{sel_prof}")
+                        new_gu = st.selectbox("Gas", list(GAS_FACTORS.keys()), index=list(GAS_FACTORS.keys()).index(curr_map.get('Gas_Unit', 'mcf/d')), key=f"sand_edit_gu_{sel_prof}")
 
                         st.markdown("**3. Date Parsing**")
                         c_df1, c_df2 = st.columns(2)
@@ -338,13 +338,13 @@ def render():
 
                         new_d_fmt = c_df1.selectbox("Format", d_fmt_opts, index=fmt_idx, key=f"sand_edit_d_fmt_{sel_prof}")
                         if new_d_fmt == "":
-                             custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "")
+                             custom_d_fmt = c_df2.text_input("Custom", value=curr_fmt if curr_fmt not in d_fmt_opts else "", key=f"sand_edit_custom_fmt_{sel_prof}")
                              if custom_d_fmt: new_d_fmt = custom_d_fmt
 
                         c_skip, c_loc, c_avail = st.columns([1, 1, 2])
-                        skip_v = c_skip.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0))
-                        new_loc = c_loc.selectbox("Number Format", ["US", "EU"], index=0 if curr_map.get('Number_Format', 'US') == 'US' else 1)
-                        new_avail = c_avail.text_input("Availability (%) or Schedule", value=str(curr_map.get('Availability', '100%')))
+                        skip_v = c_skip.number_input("Skip Rows", min_value=0, value=curr_map.get('Skip', 0), key=f"sand_edit_skip_{sel_prof}")
+                        new_loc = c_loc.selectbox("Number Format", ["US", "EU"], index=0 if curr_map.get('Number_Format', 'US') == 'US' else 1, key=f"sand_edit_loc_{sel_prof}")
+                        new_avail = c_avail.text_input("Availability (%) or Schedule", value=str(curr_map.get('Availability', '100%')), key=f"sand_edit_avail_{sel_prof}")
 
                         if st.form_submit_button("💾 Update Configuration"):
                             # Preserve existing keys (like Source_File)
