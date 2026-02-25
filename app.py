@@ -14,10 +14,14 @@ import view_inspector # type: ignore
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
 @st.cache_data(ttl=300, show_spinner=False) 
-@st.cache_data(ttl=300, show_spinner=False) 
 def get_simulation_data(schedule_df, inspector_data, inspector_map, _force_refresh_id):
     # Wrapper to cache the conversion
     return logic_io.get_data_from_inspector(schedule_df, inspector_data, inspector_map)
+
+@st.cache_data(ttl=300, show_spinner=False)
+def load_config_data(uploaded_file):
+    # Wrapper to cache file loading
+    return logic_io.load_config_file(uploaded_file)
 
 # --- APP SETUP ---
 st.set_page_config(layout="wide", page_title="Development Planner")
@@ -41,7 +45,7 @@ if not st.session_state['is_initialized']:
     
     uploaded_file = c1.file_uploader("Upload sim_config.xlsx", type=['xlsx'])
     if uploaded_file:
-        data, err = logic_io.load_config_file(uploaded_file)
+        data, err = load_config_data(uploaded_file)
         if data:
             st.session_state.update(data)
             st.session_state['is_initialized'] = True
@@ -53,6 +57,10 @@ if not st.session_state['is_initialized']:
             if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:
                 st.session_state['cfg_wells'].rename(columns={'Capex ($MM)': 'Capex'}, inplace=True)
             
+            # Display fallback warning
+            if 'warnings' in data:
+                for w in data['warnings']: st.warning(w)
+
             # Display any issues with external files
             if st.session_state.get('load_errors'):
                 for e in st.session_state['load_errors']:
@@ -102,12 +110,16 @@ with st.sidebar:
         st.download_button("Save Config", logic_io.generate_config_file(st.session_state), "sim_config.xlsx")
         re_up = st.file_uploader("Load Config", type=['xlsx'], key="rup")
         if re_up and st.button("Apply"):
-            d, err = logic_io.load_config_file(re_up)
+            d, err = load_config_data(re_up)
             if d: 
                 st.session_state.update(d)
                 if 'Capex ($MM)' in st.session_state['cfg_wells'].columns:
                     st.session_state['cfg_wells'].rename(columns={'Capex ($MM)': 'Capex'}, inplace=True)
                 
+                # Display fallback warning
+                if 'warnings' in d:
+                    for w in d['warnings']: st.warning(w)
+
                 # Report any external file issues
                 if d.get('load_errors'):
                     for e in d['load_errors']:

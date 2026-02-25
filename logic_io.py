@@ -120,12 +120,23 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
 
 def load_config_file(uploaded_file):
     try:
-        if hasattr(uploaded_file, 'seek'): uploaded_file.seek(0)
-        try: xl = pd.ExcelFile(uploaded_file, engine='openpyxl')
-        except ImportError: return None, "Missing dependency: openpyxl."
-        except Exception as e: return None, f"File format error: {str(e)}"
-
         data: Dict[str, Any] = {}
+        data['warnings'] = []
+        xl = None
+
+        # Attempt 1: Calamine (Faster)
+        try:
+            if hasattr(uploaded_file, 'seek'): uploaded_file.seek(0)
+            xl = pd.ExcelFile(uploaded_file, engine='calamine')
+        except Exception:
+            # Attempt 2: Openpyxl (Fallback)
+            try:
+                if hasattr(uploaded_file, 'seek'): uploaded_file.seek(0)
+                xl = pd.ExcelFile(uploaded_file, engine='openpyxl')
+                data['warnings'].append("⚠️ Optimized Excel loader (calamine) failed. Falling back to standard loader (openpyxl). Performance may be slower.")
+            except ImportError: return None, "Missing dependency: openpyxl."
+            except Exception as e2: return None, f"File format error: {str(e2)}"
+
         sheet_map = {s.lower().strip(): s for s in xl.sheet_names}
         
         # 1. Wells
