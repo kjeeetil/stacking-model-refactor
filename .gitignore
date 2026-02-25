@@ -6,18 +6,10 @@
 
 # 3. Whitelist the specific Python files (do not ignore these)
 !app.py
-!app_inspector.py
-!logic_econ.py
-!logic_io.py
-!logic_sim.py
-!logic_viz.py
-!view_scenarios.py
-!view_simulation.py
-!view_topology.py
-!view_inspector.py
+!logic_*.py
+!view_*.py
 !documentation.html
-!logic_units.py
-!logic_qa.py
+
 
 # 4. Whitelist test and verification files
 !test_*.py
