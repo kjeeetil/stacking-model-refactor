@@ -40,6 +40,11 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                 norm_df = units.normalize_profile(raw_df, cfg)
                 
                 if not norm_df.empty:
+                    # Extract availability before resample
+                    availability_raw = None
+                    if 'Availability_Raw' in norm_df.columns and len(norm_df) > 0:
+                        availability_raw = norm_df['Availability_Raw'].iloc[0]
+                        
                     # RESAMPLE to Monthly (required for simulation)
                     if 'Unified_Date' in norm_df.columns:
                         norm_df.set_index('Unified_Date', inplace=True)
@@ -47,6 +52,10 @@ def get_data_from_inspector(schedule_df, inspector_data, inspector_map):
                         # Use existing columns
                         present_cols = [c for c in cols_to_resample if c in norm_df.columns]
                         norm_df = norm_df[present_cols].resample('MS').mean().fillna(0.0).reset_index()
+
+                    # Put availability back
+                    if availability_raw is not None:
+                        norm_df['Availability_Raw'] = availability_raw
 
                 
                 if not norm_df.empty:
