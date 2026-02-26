@@ -152,6 +152,53 @@ class TestLogicUnitsExpanded(unittest.TestCase):
         self.assertAlmostEqual(arr[1], 0.8)
         self.assertAlmostEqual(arr[2], 1.0)
 
+    def test_normalize_profile_missing_cols(self):
+        # Missing Oil col
+        df = pd.DataFrame({'Date': ['2022-01-01']})
+        cfg = {'Date': 'Date', 'Oil': 'Oil_Missing'} # Config points to non-existent col
+
+        res = logic_units.normalize_profile(df, cfg)
+        self.assertIn('Unified_Oil', res.columns)
+        self.assertEqual(res['Unified_Oil'].iloc[0], 0.0)
+
+    def test_normalize_profile_legacy_map(self):
+        # Existing Unified columns
+        df = pd.DataFrame({
+            'Unified_Date': ['2022-01-01'],
+            'Oil_Rate': [100.0]
+        })
+        cfg = {} # Should ignore config if Unified_Date exists
+
+        res = logic_units.normalize_profile(df, cfg)
+        self.assertIn('Unified_Oil', res.columns)
+        self.assertEqual(res['Unified_Oil'].iloc[0], 100.0)
+
+    def test_normalize_profile_invalid_date(self):
+        # Invalid date column
+        df = pd.DataFrame({'Date': ['not-a-date'], 'Oil': [100]})
+        cfg = {'Date': 'Date', 'Oil': 'Oil'}
+
+        # Falls back to numeric 0 if date parse fails completely
+        res = logic_units.normalize_profile(df, cfg)
+        self.assertFalse(res.empty)
+        self.assertEqual(res['Unified_Date'].iloc[0], 0)
+
+    def test_parse_availability_invalid(self):
+        # Garbage string
+        arr = logic_units.parse_availability("garbage", 5)
+        self.assertTrue(np.allclose(arr, 1.0))
+
+    def test_parse_availability_comma_decimal(self):
+        # "95,5" -> 95.5% -> 0.955
+        arr = logic_units.parse_availability("95,5", 5)
+        self.assertTrue(np.allclose(arr, 0.955))
+
+    def test_parse_availability_schedule_errors(self):
+        # Mismatched lengths in schedule
+        val = "01-01-2022; 90, 95" # 1 date, 2 values
+        arr = logic_units.parse_availability(val, 5)
+        self.assertTrue(np.allclose(arr, 1.0)) # Fallback
+
 
 if __name__ == '__main__':
     unittest.main()
