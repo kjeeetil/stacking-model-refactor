@@ -21,6 +21,15 @@ class TestLogicUnitsExpanded(unittest.TestCase):
         self.assertEqual(res_eu[1], 2.5)
         self.assertEqual(res_eu[2], 0.0)
 
+    def test_to_numeric_robust_edge_cases(self):
+        # Mixed types in series
+        s_mixed = pd.Series([100, 200.5, "300", None])
+        res = logic_units.to_numeric_robust(s_mixed, locale='US')
+        self.assertEqual(res[0], 100.0)
+        self.assertEqual(res[1], 200.5)
+        self.assertEqual(res[2], 300.0)
+        self.assertEqual(res[3], 0.0)
+
     def test_normalize_profile_basic(self):
         # Basic DataFrame
         df = pd.DataFrame({
@@ -103,6 +112,16 @@ class TestLogicUnitsExpanded(unittest.TestCase):
         self.assertEqual(res['Unified_Date'].iloc[0],
                          pd.Timestamp('2022-01-13'))
 
+    def test_normalize_profile_no_date_format(self):
+        # No Date_Format provided, should infer
+        df = pd.DataFrame({
+            'Date': ['2022-01-01'],
+            'Oil': [100]
+        })
+        cfg = {'Date': 'Date', 'Oil': 'Oil'}
+        res = logic_units.normalize_profile(df, cfg)
+        self.assertEqual(res['Unified_Date'].iloc[0], pd.Timestamp('2022-01-01'))
+
     def test_normalize_profile_availability(self):
         df = pd.DataFrame({'Date': ['2022-01-01'], 'Oil': [100]})
         cfg = {'Date': 'Date', 'Oil': 'Oil', 'Availability': '95%'}
@@ -151,6 +170,27 @@ class TestLogicUnitsExpanded(unittest.TestCase):
         self.assertAlmostEqual(arr[0], 0.8)
         self.assertAlmostEqual(arr[1], 0.8)
         self.assertAlmostEqual(arr[2], 1.0)
+
+    def test_parse_availability_exceptions(self):
+        # Invalid scalar that isn't a schedule string should fall through to default
+        arr = logic_units.parse_availability("invalid", 10)
+        self.assertTrue(np.allclose(arr, 1.0))
+
+    def test_parse_availability_schedule_edge_cases(self):
+        # Missing start_date/dates -> default array
+        val = "01-01-2022; 90"
+        arr = logic_units.parse_availability(val, 3) # No start_date
+        self.assertTrue(np.allclose(arr, 1.0))
+
+        # Mismatched length
+        val_bad_len = "01-01-2022, 01-02-2022; 90"
+        arr = logic_units.parse_availability(val_bad_len, 3, start_date=pd.Timestamp('2022-01-01'))
+        self.assertTrue(np.allclose(arr, 1.0))
+
+        # Invalid format within schedule
+        val_bad_fmt = "invalid; 90"
+        arr = logic_units.parse_availability(val_bad_fmt, 3, start_date=pd.Timestamp('2022-01-01'))
+        self.assertTrue(np.allclose(arr, 1.0))
 
 
 if __name__ == '__main__':
