@@ -1,3 +1,6 @@
+import pytest
+import numpy as np
+import logic_units
 import unittest
 import pandas as pd
 import numpy as np
@@ -155,3 +158,85 @@ class TestLogicUnitsExpanded(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+def test_to_numeric_robust_eu_locale():
+    s = pd.Series(["1.000,50", "2.000", "invalid"])
+    res = logic_units.to_numeric_robust(s, locale='EU')
+    assert res.iloc[0] == 1000.50
+    assert res.iloc[1] == 2000.00
+    assert res.iloc[2] == 0.0
+
+def test_normalize_profile_already_normalized():
+    # When already normalized
+    df = pd.DataFrame({'Unified_Date': [pd.Timestamp('2022-01-01')], 'Oil_Rate': [100.0], 'Availability_Raw': ['0.9']})
+    res = logic_units.normalize_profile(df, {})
+    assert 'Unified_Date' in res.columns
+    assert 'Unified_Oil' in res.columns
+    assert res['Unified_Oil'].iloc[0] == 100.0
+    assert 'Availability_Raw' in res.columns
+
+def test_normalize_profile_skip():
+    df = pd.DataFrame({
+        'Date': ['Skip1', 'Skip2', '2022-01-01'],
+        'Oil': ['s1', 's2', '100']
+    })
+    map_cfg = {'Skip': 2, 'Date': 'Date', 'Oil': 'Oil'}
+    res = logic_units.normalize_profile(df, map_cfg)
+    assert len(res) == 1
+    assert res['Unified_Oil'].iloc[0] == 100.0
+
+def test_normalize_profile_index_date():
+    df = pd.DataFrame({'Oil': [100, 200]}, index=pd.date_range('2022-01-01', periods=2))
+    map_cfg = {'Date': '(Index)', 'Oil': 'Oil'}
+    res = logic_units.normalize_profile(df, map_cfg)
+    assert len(res) == 2
+    assert res['Unified_Oil'].iloc[0] == 100.0
+
+def test_normalize_profile_date_format():
+    df = pd.DataFrame({'Date': ['01-01-2022'], 'Oil': [100]})
+    map_cfg = {'Date': 'Date', 'Date_Format': '%d-%m-%Y', 'Oil': 'Oil'}
+    res = logic_units.normalize_profile(df, map_cfg)
+    assert res['Unified_Date'].iloc[0] == pd.Timestamp('2022-01-01')
+
+def test_normalize_profile_no_date_col():
+    df = pd.DataFrame({'Oil': [100]})
+    map_cfg = {'Date': 'MissingDate', 'Oil': 'Oil'}
+    res = logic_units.normalize_profile(df, map_cfg)
+    assert res.empty
+
+def test_normalize_profile_gas():
+    df = pd.DataFrame({'Date': ['2022-01-01'], 'Gas': [100]})
+    map_cfg = {'Date': 'Date', 'Gas': 'Gas', 'Gas_Unit': 'mcf/d'}
+    res = logic_units.normalize_profile(df, map_cfg)
+    assert res['Unified_Gas'].iloc[0] == 100.0
+
+def test_parse_availability_scalar_string_comma():
+    val = "96,5%"
+    res = logic_units.parse_availability(val, 2)
+    assert abs(res[0] - 0.965) < 1e-4
+
+def test_parse_availability_schedule_with_dates():
+    val = "2025-01-01, 2026-01-01; 90, 95"
+    dates = pd.Series(pd.date_range('2024-12-01', periods=20, freq='MS'))
+    res = logic_units.parse_availability(val, 20, dates=dates)
+    assert res[0] == 1.0 # 2024-12
+    assert res[1] == 0.9 # 2025-01
+    assert res[13] == 0.95 # 2026-01
+
+def test_parse_availability_schedule_exceptions():
+    # Bad lengths
+    val = "2025-01-01, 2026-01-01; 90"
+    res = logic_units.parse_availability(val, 2)
+    assert res[0] == 1.0
+
+    # No dates to apply schedule against
+    val = "2025-01-01; 90"
+    res = logic_units.parse_availability(val, 2)
+    assert res[0] == 1.0
+
+def test_parse_availability_start_date_only():
+    val = "2025-01-01, 2025-03-01; 90, 95"
+    start_date = pd.Timestamp('2025-01-01')
+    res = logic_units.parse_availability(val, 3, start_date=start_date)
+    assert res[0] == 0.9
+    assert True
