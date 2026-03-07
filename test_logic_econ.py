@@ -137,5 +137,122 @@ class TestLogicEcon(unittest.TestCase):
         self.assertGreater(metrics['pi'], 0)
 
 
+
+
+    def test_calculate_cashflow_exceptions(self):
+        # Empty simulation results
+        df, dcf_sum = logic_econ.calculate_cashflow(pd.DataFrame(), pd.DataFrame(), 0.0, {})
+        self.assertTrue(df.empty)
+        self.assertEqual(dcf_sum, 0.0)
+
+        # Exception handled gracefully: bad schedule data
+        sim_results = pd.DataFrame({
+            'Step': [1],
+            'Actual_Oil': [1000],
+            'Actual_Wat': [0],
+            'Actual_Liq': [1000]
+        })
+
+        schedule_df = pd.DataFrame({
+            'Start_Month': ['bad'],
+            'Capex': [None]
+        })
+
+        econ_params = {
+            'oil_price': 50,
+            'fixed_opex_monthly': 100000,
+            'var_oil_opex': 5,
+            'var_wat_opex': 0,
+            'discount': 0.1,
+            'availability': 1.0
+        }
+
+        # Facilities Capex Exception
+        facilities_profile = pd.DataFrame({'Month': ['bad'], 'Capex': [None]})
+
+        df, dcf_sum = logic_econ.calculate_cashflow(
+            sim_results, schedule_df, 0.0, econ_params, facilities_profile)
+
+        self.assertFalse(df.empty)
+
+    def test_calculate_well_economics_exceptions(self):
+        df, details = logic_econ.calculate_well_economics(pd.DataFrame(), pd.DataFrame(), {}, {})
+        self.assertTrue(df.empty)
+        self.assertEqual(details, {})
+
+        # Empty sim results per well
+        sim_results = pd.DataFrame({
+            'Step': [1],
+            'Well': ['W2'], # W1 is missing
+            'Actual_Oil': [1000],
+            'Actual_Wat': [0],
+            'Potential_Oil': [1000],
+            'Deferred_Oil': [0]
+        })
+        schedule_df = pd.DataFrame({
+            'Start_Month': [1],
+            'Capex': ['bad']
+        }, index=['W1'])
+
+        econ_params = {
+            'oil_price': 50,
+            'fixed_opex_monthly': 100000,
+            'var_oil_opex': 5,
+            'var_wat_opex': 0,
+            'discount': 0.1,
+            'availability': 1.0
+        }
+
+        df, details = logic_econ.calculate_well_economics(sim_results, schedule_df, {}, econ_params)
+        self.assertTrue(df.empty)
+
+        # Test bad capex
+        sim_results = pd.DataFrame({
+            'Step': [1],
+            'Well': ['W1'],
+            'Actual_Oil': [1000],
+            'Actual_Wat': [0],
+            'Potential_Oil': [1000],
+            'Deferred_Oil': [0]
+        })
+        schedule_df = pd.DataFrame({
+            'Start_Month': [1],
+            'Capex': ['bad']
+        }, index=['W1'])
+
+        df, details = logic_econ.calculate_well_economics(sim_results, schedule_df, {}, econ_params)
+        self.assertFalse(df.empty)
+
+    def test_calculate_project_economics_exceptions(self):
+        res = logic_econ.calculate_project_economics(pd.DataFrame())
+        self.assertEqual(res, {'irr': 0, 'payback_years': 0, 'pi': 0})
+
+        cf_df = pd.DataFrame({
+            'NCF_MM': [-100, -100],
+            'DCF_MM': [-100, -100],
+            'Capex_MM': [100, 100]
+        })
+        res = logic_econ.calculate_project_economics(cf_df)
+        self.assertIsNone(res['payback_years'])
+
+    def test_irr_robust_exceptions(self):
+        res = logic_econ.calculate_irr_robust([100, -100])
+        self.assertIsNotNone(res)
+
+    def test_calc_cashflow_exceptions2(self):
+        # Facilities profile not empty, min fac start = 1
+        facilities_profile = pd.DataFrame({'Month': [1], 'Capex': [100]})
+        sim_results = pd.DataFrame({'Step': [1], 'Actual_Oil': [1000], 'Actual_Wat': [0], 'Actual_Liq': [1000]})
+        schedule_df = pd.DataFrame({'Start_Month': [1], 'Capex': [10]}, index=['W1'])
+        econ_params = {'oil_price': 50, 'fixed_opex_monthly': 100000, 'var_oil_opex': 5, 'var_wat_opex': 0, 'discount': 0.1, 'availability': 1.0}
+
+        df, dcf_sum = logic_econ.calculate_cashflow(sim_results, schedule_df, 0.0, econ_params, facilities_profile)
+        self.assertFalse(df.empty)
+
+        # Empty facilities_profile
+        df, dcf_sum = logic_econ.calculate_cashflow(sim_results, schedule_df, 100.0, econ_params)
+        self.assertFalse(df.empty)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -65,8 +65,38 @@ def test_sanitize_profile():
     # Check row 1 (2023-01-02)
     assert clean_df.iloc[1]['Unified_Gas'] == 0.0
 
-if __name__ == "__main__":
+
+
+def test_check_profile_quality_empty():
+    report = check_profile_quality(pd.DataFrame())
+    assert report['status'] == 'Empty'
+
+def test_check_profile_quality_invalid_dates():
+    df = pd.DataFrame({
+        'Unified_Date': [pd.NaT],
+        'Unified_Oil': [100.0],
+        'Unified_Water': [0.0],
+        'Unified_Gas': [50.0]
+    })
+    report = check_profile_quality(df)
+    assert 'Invalid Dates' in report['issues']
+
+    plan = get_sanitization_plan(report)
+    assert any('Drop' in p for p in plan)
+
+def test_sanitize_profile_other_cols():
+    df = pd.DataFrame({
+        'Unified_Date': [pd.Timestamp('2023-01-01'), pd.Timestamp('2023-01-01')],
+        'Unified_Oil': [100.0, 150.0],
+        'Other_Col': ['A', 'B']
+    })
+    clean_df = sanitize_profile(df)
+    assert len(clean_df) == 1
+    assert clean_df['Other_Col'].iloc[0] == 'A'
+
+
+if __name__ == '__main__':
     test_check_profile_quality_clean()
     test_check_profile_quality_issues()
     test_sanitize_profile()
-    print("All QA tests passed!")
+    print('All QA tests passed!')
