@@ -153,5 +153,56 @@ class TestLogicUnitsExpanded(unittest.TestCase):
         self.assertAlmostEqual(arr[2], 1.0)
 
 
+    def test_normalize_profile_missing_cases(self):
+        # empty temp df case
+        empty_res = logic_units.normalize_profile(pd.DataFrame(), {})
+        self.assertTrue(empty_res.empty)
+
+        # Already normalized with missing columns
+        df_norm = pd.DataFrame({'Unified_Date': [pd.Timestamp('2022-01-01')]})
+        res2 = logic_units.normalize_profile(df_norm, {})
+        self.assertIn('Unified_Oil', res2.columns)
+        self.assertIn('Unified_Water', res2.columns)
+        self.assertIn('Unified_Gas', res2.columns)
+
+        # legacy mapping fallback
+        df_legacy = pd.DataFrame({'Unified_Date': [pd.Timestamp('2022-01-01')], 'Oil_Rate': [100]})
+        res3 = logic_units.normalize_profile(df_legacy, {})
+        self.assertEqual(res3['Unified_Oil'].iloc[0], 100)
+
+        # empty Date format or date index fallback
+        df_index = pd.DataFrame({'Oil': [100]}, index=pd.date_range('2022-01-01', periods=1))
+        res4 = logic_units.normalize_profile(df_index, {'Date': '(Index)', 'Oil': 'Oil'})
+        self.assertIn('Unified_Date', res4.columns)
+
+        # Fallback numeric dates
+        df_numdate = pd.DataFrame({'Date': [1], 'Oil': [100]})
+        res5 = logic_units.normalize_profile(df_numdate, {'Date': 'Date', 'Oil': 'Oil'})
+        self.assertIn('Unified_Date', res5.columns)
+
+        # date column missing from df -> return empty
+        res6 = logic_units.normalize_profile(pd.DataFrame({'Oil': [1]}), {'Date': 'Date'})
+        self.assertTrue(res6.empty)
+
+    def test_parse_availability_exceptions(self):
+        # Invalid split in schedule -> default arr
+        arr = logic_units.parse_availability("inv;", 10)
+        self.assertTrue(np.allclose(arr, 1.0))
+
+        # Error fallback in schedule loop
+        arr2 = logic_units.parse_availability("01-01-2022; invalid", 10)
+        self.assertTrue(np.allclose(arr2, 1.0))
+
+        # Fallback to monthly if no start date and dates not provided
+        arr3 = logic_units.parse_availability("01-01-2022, 01-02-2022; 80, 90", 2)
+        # Without start_date or dates, length is 2 but it returns default_arr because no dates available
+        self.assertTrue(np.allclose(arr3, 1.0))
+
+        # series mask application (covered partially by explicit dates, let's trigger it directly)
+        dates_series = pd.Series(pd.date_range('2022-01-01', periods=3))
+        arr4 = logic_units.parse_availability("01-01-2022; 90", 3, dates=dates_series)
+        self.assertAlmostEqual(arr4[0], 0.9)
+
+
 if __name__ == '__main__':
     unittest.main()
