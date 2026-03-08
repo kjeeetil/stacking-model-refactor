@@ -57,16 +57,56 @@ def test_sanitize_profile():
     assert clean_df['Unified_Date'].iloc[0] == pd.Timestamp('2023-01-01')
     assert clean_df['Unified_Date'].iloc[1] == pd.Timestamp('2023-01-02')
 
-    # Check values for 2023-01-01
     row0 = clean_df.iloc[0]
     assert row0['Unified_Oil'] == 50.0
     assert row0['Unified_Gas'] == 15.0
 
-    # Check row 1 (2023-01-02)
     assert clean_df.iloc[1]['Unified_Gas'] == 0.0
+
+def test_check_profile_quality_missing_lines():
+    # Lines 17-18: df.empty
+    report = check_profile_quality(pd.DataFrame())
+    assert report['status'] == 'Empty'
+
+    # Lines 48-50: Missing valid_dates / unsorted dates fallback
+    df_unsorted_nat = pd.DataFrame({
+        'Unified_Date': [pd.NaT, pd.NaT],
+        'Unified_Oil': [100.0, 100.0]
+    })
+    r2 = check_profile_quality(df_unsorted_nat)
+    assert 'Unsorted Dates' not in r2['issues']
+
+    # Line 80-81 Invalid Dates
+    df_invalid_dates = pd.DataFrame({'Unified_Date': [pd.NaT], 'Unified_Oil': [1.0]})
+    r_inv = check_profile_quality(df_invalid_dates)
+    plan_inv = get_sanitization_plan(r_inv)
+    assert any('Drop' in p for p in plan_inv)
+
+    # Line 75: get_sanitization_plan no issues path
+    plan1 = get_sanitization_plan({'status': 'OK', 'issues': []})
+    assert 'No critical issues found' in plan1[0]
+
+def test_sanitize_profile_edge_case():
+    # 132: sanitize_profile fallback when columns missing
+    # logic_qa.py line 132 handles aggregation when present_cols is empty
+    df_missing_cols = pd.DataFrame({
+        'Unified_Date': [pd.Timestamp('2023-01-01'), pd.Timestamp('2023-01-01')],
+        'Other': [1, 2]
+    })
+    df_clean = sanitize_profile(df_missing_cols)
+    # The actual behavior is it skips the groupby because present_cols is empty:
+    # if present_cols:
+    #    agg_dict = {c: 'mean' for c in present_cols}
+    #    ...
+    # df_clean = df_clean.groupby(...)
+    # Since present_cols is empty, it skips the block, and the df remains length 2.
+    assert len(df_clean) == 2
+    assert 'Unified_Oil' not in df_clean.columns
 
 if __name__ == "__main__":
     test_check_profile_quality_clean()
     test_check_profile_quality_issues()
     test_sanitize_profile()
+    test_check_profile_quality_missing_lines()
+    test_sanitize_profile_edge_case()
     print("All QA tests passed!")
