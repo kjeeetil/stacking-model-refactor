@@ -103,6 +103,18 @@ def test_sanitize_profile_edge_case():
     assert len(df_clean) == 2
     assert 'Unified_Oil' not in df_clean.columns
 
+def test_sanitize_profile_extra_cols():
+    # Target line 132: agg_dict[c] = 'first' for non-present_cols when present_cols exist.
+    df = pd.DataFrame({
+        'Unified_Date': [pd.Timestamp('2023-01-01'), pd.Timestamp('2023-01-01')],
+        'Unified_Oil': [100.0, 150.0],
+        'Other': ['A', 'B']
+    })
+    df_clean = sanitize_profile(df)
+    assert len(df_clean) == 1
+    assert df_clean.iloc[0]['Unified_Oil'] == 125.0
+    assert df_clean.iloc[0]['Other'] == 'A'
+
 if __name__ == "__main__":
     test_check_profile_quality_clean()
     test_check_profile_quality_issues()
