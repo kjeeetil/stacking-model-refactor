@@ -132,10 +132,8 @@ def render():
             for e in load_errors:
                 st.error(e)
 
-            # --- BATCH / SINGLE CONFIGURATION ---
+            # --- UNIFIED CONFIGURATION & IMPORT ---
             st.divider()
-            c_mode1, c_mode2 = st.columns([1, 1])
-            is_batch = c_mode1.checkbox("Batch Import (Apply settings to multiple files)", value=False, key="sand_is_batch")
 
             # Source Selection
             src_options = list(staging.keys())
@@ -152,7 +150,7 @@ def render():
                     df_prev = staging[sel_src]
                     cols = list(df_prev.columns)
 
-                    # --- CONFIGURATION (WITH FORM) ---
+                    # --- CONFIGURATION FORM ---
                     with st.form("import_config_form"):
                         st.caption("Step 1: Map Columns (based on Template)")
 
@@ -180,9 +178,31 @@ def render():
                         else:
                             c_d2.text_input("Custom Format", disabled=True, placeholder="Select 'Custom' to edit", key="sand_custom_fmt_dis")
 
-                        st.form_submit_button("Update Preview")
+                        st.divider()
+                        st.markdown("### Apply Configuration to:")
+
+                        # Dynamic Key for Targets ensures reset when template changes
+                        target_sheets = st.multiselect(
+                            "Select Target Sheets",
+                            options=src_options,
+                            default=[sel_src],
+                            key=f"sand_targets_{sel_src}"
+                        )
+
+                        # Optional Name (Dynamic Key)
+                        custom_name = st.text_input(
+                            "Custom Name (Optional - Single Import Only)",
+                            value="",
+                            help="Leave blank to use sheet name. Only applies if exactly one sheet is selected.",
+                            key=f"sand_name_{sel_src}"
+                        )
+
+                        c_btn1, c_btn2 = st.columns([1, 1])
+                        submitted_preview = c_btn1.form_submit_button("Update Preview")
+                        submitted_import = c_btn2.form_submit_button("Import Selected Profiles", type="primary")
 
                     # --- PREVIEW ---
+                    # Always show preview based on current form values (which update on submit)
                     st.caption(f"Preview: {sel_src} (Top 10 Rows after Skip)")
                     try:
                         # Apply Skip
@@ -194,54 +214,45 @@ def render():
                     except Exception as e:
                         st.error(f"Preview Error: {e}")
 
-                    # --- IMPORT ACTION ---
-                    st.divider()
-                    st.caption("Step 3: Import")
+                    # --- IMPORT LOGIC ---
+                    if submitted_import:
+                        if not target_sheets:
+                            st.error("Please select at least one target sheet to import.")
+                        else:
+                            count = 0
+                            for sheet_key in target_sheets:
+                                try:
+                                    # Data
+                                    df_target = staging[sheet_key]
 
-                    target_sheets = []
-                    profile_name_map = {} # sheet_key -> final_name
+                                    # Name Resolution
+                                    # If single target and custom name provided, use it.
+                                    # Otherwise use sheet key.
+                                    if len(target_sheets) == 1 and custom_name.strip():
+                                        final_name = custom_name.strip()
+                                    else:
+                                        final_name = sheet_key
 
-                    if is_batch:
-                        target_sheets = st.multiselect("Select Sheets to Import", options=src_options, default=src_options, key="sand_batch_targets")
-                    else:
-                        # Single mode
-                        target_sheets = [sel_src]
-                        name_in = st.text_input("Profile Name", value=sel_src.split('|')[-1].strip(), key="sand_name_in")
-                        sheet_in = st.text_input("Sheet Name (Optional)", value=sel_src.split('|')[1].strip() if '|' in sel_src else "", help="Specify sheet name if loading from external file later.", key="sand_sheet_in")
-                        profile_name_map[sel_src] = (name_in, sheet_in)
-
-                    if st.button("📥 Import Profile(s)", type="primary", key="sand_import_btn"):
-                        count = 0
-                        for sheet_key in target_sheets:
-                            try:
-                                # Data
-                                df_target = staging[sheet_key]
-
-                                # Name & Metadata
-                                if is_batch:
-                                    final_name = sheet_key
+                                    # Extract Sheet Name from key for metadata
                                     final_sheet_meta = sheet_key.split('|')[1].strip() if '|' in sheet_key else None
-                                else:
-                                    final_name, final_sheet_meta = profile_name_map[sel_src]
-                                    if not final_sheet_meta: final_sheet_meta = None
 
-                                st.session_state['sandbox_loaded_data'][final_name] = df_target
-                                st.session_state['sandbox_column_map'][final_name] = {
-                                    'Date': d_col, 'Oil': o_col,
-                                    'Water': None if w_col == "None" else w_col,
-                                    'Gas': None if g_col == "None" else g_col,
-                                    'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
-                                    'Date_Format': d_fmt if d_fmt else None,
-                                    'Number_Format': locale,
-                                    'Sheet': final_sheet_meta
-                                }
-                                count += 1
-                            except Exception as e:
-                                st.error(f"Failed to import {sheet_key}: {e}")
+                                    st.session_state['sandbox_loaded_data'][final_name] = df_target
+                                    st.session_state['sandbox_column_map'][final_name] = {
+                                        'Date': d_col, 'Oil': o_col,
+                                        'Water': None if w_col == "None" else w_col,
+                                        'Gas': None if g_col == "None" else g_col,
+                                        'Liquid_Unit': l_unit, 'Gas_Unit': g_unit, 'Skip': skip_v,
+                                        'Date_Format': d_fmt if d_fmt else None,
+                                        'Number_Format': locale,
+                                        'Sheet': final_sheet_meta
+                                    }
+                                    count += 1
+                                except Exception as e:
+                                    st.error(f"Failed to import {sheet_key}: {e}")
 
-                        if count > 0:
-                            st.success(f"Successfully imported {count} profile(s)!")
-                            st.rerun()
+                            if count > 0:
+                                st.success(f"Successfully imported {count} profile(s)!")
+                                st.rerun()
 
     if not st.session_state['sandbox_loaded_data']:
         st.info("👈 Open Settings to upload and import data.")
