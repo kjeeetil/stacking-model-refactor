@@ -49,6 +49,7 @@ class TestLogicIOExpanded(unittest.TestCase):
         well_data, report = logic_io.get_data_from_inspector(
             schedule_df, inspector_data, inspector_map)
 
+
         # 3. Assertions
         self.assertIn('W1', well_data)
         self.assertIn('W2', well_data)
@@ -63,6 +64,75 @@ class TestLogicIOExpanded(unittest.TestCase):
 
         self.assertEqual(report['W1']['status'], 'OK')
         self.assertEqual(report['W2']['status'], 'OK')
+
+    def test_get_data_from_inspector_qa_warning(self):
+        # 1. Setup Mock Data
+        schedule_df = pd.DataFrame({
+            'Well': ['W1', 'W2', 'W3'],
+            'Profile': ['P1', 'P2', 'P1']
+        })
+
+        # Profile 1: Normal, but negative values to trigger QA Warning
+        df1 = pd.DataFrame({
+            'Date': pd.date_range('2022-01-01', periods=3, freq='MS'),
+            'Oil': [-100, 100, 100],
+            'Water': [0, 0, 0],
+            'Gas': [10, 10, 10]
+        })
+
+        inspector_data = {'P1': df1}
+
+        inspector_map = {
+            'P1': {'Date': 'Date', 'Oil': 'Oil',
+                   'Water': 'Water', 'Gas': 'Gas'}
+        }
+
+        # 2. Run Function
+        well_data, report = logic_io.get_data_from_inspector(
+            schedule_df, inspector_data, inspector_map)
+
+        # 3. Assertions
+        self.assertEqual(report['W1']['status'], 'OK')
+        self.assertIn('qa_warnings', report['W1'])
+        self.assertEqual(report['W3']['status'], 'OK')
+        self.assertTrue(any('Negative' in w for w in report['W1']['qa_warnings']))
+
+
+    def test_get_data_from_inspector_missing_and_empty(self):
+        # 1. Setup Mock Data
+        schedule_df = pd.DataFrame({
+            'Well': ['W1', 'W2', 'W3'],
+            'Profile': ['MissingProf', 'EmptyProf', 'MalformedProf']
+        })
+
+        # Empty Profile (no valid data left after normalization)
+        df_empty = pd.DataFrame()
+
+        # Malformed Profile (cause exception in units.normalize_profile)
+        # normalize_profile raises exception if inputs are completely bad
+        # Since logic_units might be robust, we'll try something really bad, or just an object that raises when .copy() or .columns is accessed
+        class BadDF:
+            def copy(self):
+                raise ValueError("Intentional crash")
+        df_malformed = BadDF()
+
+        inspector_data = {'EmptyProf': df_empty, 'MalformedProf': df_malformed}
+        inspector_map = {'EmptyProf': {}}
+
+        # 2. Run Function
+        well_data, report = logic_io.get_data_from_inspector(
+            schedule_df, inspector_data, inspector_map)
+
+        # 3. Assertions
+        self.assertEqual(report['W1']['status'], 'Missing Profile')
+        self.assertEqual(report['W1']['source'], 'MissingProf')
+
+        self.assertEqual(report['W2']['status'], 'No Data')
+        self.assertEqual(report['W2']['source'], 'EmptyProf')
+
+        self.assertEqual(report['W3']['status'], 'Error')
+        self.assertIn('details', report['W3'])
+
 
     def test_load_config_file_success(self):
         # Create Excel File with xlsxwriter
