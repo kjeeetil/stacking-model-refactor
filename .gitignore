@@ -24,3 +24,6 @@
 
 # 7. CI/CD
 !environment.yml
+
+# 8. AI assistant documentation
+!CLAUDE.md
